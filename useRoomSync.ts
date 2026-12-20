@@ -107,6 +107,10 @@ export function useRoomSync(initialRoomId = 'KARA-8888') {
 
   // Connect to WebSocket & Room
   const connectSocket = useCallback(() => {
+    if (import.meta.env.PROD) {
+      setIsConnected(false);
+      return;
+    }
     if (socketRef.current?.readyState === WebSocket.OPEN) {
       socketRef.current.close();
     }
@@ -385,7 +389,7 @@ export function useRoomSync(initialRoomId = 'KARA-8888') {
         } catch (e) {}
       }
       // Send WebSocket sync periodically or immediately on state changes
-      if (now - lastWsSyncRef.current > 500) {
+      if (now - lastWsSyncRef.current > (import.meta.env.PROD ? 2500 : 500)) {
         lastWsSyncRef.current = now;
         sendAction('PLAYER_SYNC', { isPlaying, currentTime, volume, isMuted, timestamp: now });
       }
@@ -506,4 +510,3 @@ export function useRoomSync(initialRoomId = 'KARA-8888') {
     changeRoom,
   };
 }
-

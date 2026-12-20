@@ -12,7 +12,7 @@ export async function readRoom(roomId) {
 
 export async function updateRoom(roomId, mutate) {
   const id = String(roomId || 'KARA-8888').toUpperCase();
-  for (let attempt = 0; attempt < 5; attempt++) {
+  for (let attempt = 0; attempt < 7; attempt++) {
     const existing = await get(key(id), { access: 'private', useCache: false });
     const room = existing ? JSON.parse(await new Response(existing.stream).text()) : blank(id);
     mutate(room);
@@ -20,10 +20,9 @@ export async function updateRoom(roomId, mutate) {
       await put(key(id), JSON.stringify(room), { access: 'private', contentType: 'application/json', addRandomSuffix: false, allowOverwrite: !!existing, ...(existing ? { ifMatch: existing.blob.etag } : {}) });
       return room;
     } catch (error) {
-      if (attempt === 4) throw error;
-      await new Promise(resolve => setTimeout(resolve, 20 * (attempt + 1)));
+      if (attempt === 6) throw error;
+      await new Promise(resolve => setTimeout(resolve, 75 * (2 ** attempt)));
     }
   }
   throw new Error('Could not update karaoke room');
 }
-
