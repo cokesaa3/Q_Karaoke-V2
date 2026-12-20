@@ -13,7 +13,7 @@ import { SongSearchAndPaste } from './SongSearchAndPaste';
 import { QueueManager } from './QueueManager';
 import { PlaylistManager } from './PlaylistManager';
 import { MultiDeviceModal } from './MultiDeviceModal';
-import { MobileRemoteView } from './components/MobileRemoteView';
+import { MobileRemoteView } from './MobileRemoteView';
 import { MonitorScreenView } from './components/MonitorScreenView';
 import { MonitorModal } from './components/MonitorModal';
 import {
