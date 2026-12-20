@@ -26,7 +26,7 @@ interface KaraokeLyricsProps {
   isPlaying?: boolean;
   onSeek: (time: number) => void;
   externalLyrics?: LyricsData | null;
-  onLyricsLoaded?: (lyrics: LyricsData) => void;
+  onLyricsLoaded?: (lyrics: LyricsData, isManual?: boolean) => void;
 }
 
 export const KaraokeLyrics: React.FC<KaraokeLyricsProps> = ({
@@ -90,7 +90,7 @@ export const KaraokeLyrics: React.FC<KaraokeLyricsProps> = ({
       if (res.ok) {
         const data: LyricsData = await res.json();
         setLyricsData(data);
-        onLyricsLoaded?.(data);
+        onLyricsLoaded?.(data, isManual);
         // Reset scroll position to top on new song and keep it still
         scrollPosRef.current = 0;
         setScrollPercent(0);
@@ -98,6 +98,17 @@ export const KaraokeLyrics: React.FC<KaraokeLyricsProps> = ({
           scrollContainerRef.current.scrollTop = 0;
         }
         setIsAutoScrolling(false);
+      } else {
+        setLyricsData({
+          songId: song?.id || '',
+          title: qTitle,
+          artist: qArtist,
+          plainText: 'ไม่พบเนื้อเพลง',
+          lyrics: 'ไม่พบเนื้อเพลง',
+          paragraphs: ['ไม่พบเนื้อเพลง'],
+          lines: [{ time: 0, text: 'ไม่พบเนื้อเพลง' }],
+          source: 'not_found',
+        });
       }
     } catch (err) {
       console.warn('Failed to load lyrics', err);
