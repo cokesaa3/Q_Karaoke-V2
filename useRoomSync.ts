@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { RoomState, Song, UserProfile, Playlist, QueueItem, LyricsData } from '../types';
 import { POPULAR_KARAOKE_HITS } from '../data/defaultCatalog';
-import { audioEngine } from '../utils/audioEngine';
+import { audioEngine } from './audioEngine';
 
 const DEFAULT_USER: UserProfile = {
   id: 'user-' + Math.random().toString(36).substring(2, 7),
