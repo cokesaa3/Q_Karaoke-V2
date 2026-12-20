@@ -1,0 +1,8 @@
+{
+  "name": "YouTube Karaoke Studio",
+  "description": "เว็บแอปพลิเคชันร้องคาราโอเกะ ค้นหาเพลงและวางลิงก์ YouTube จองคิวเพลง เพลย์ลิสต์ส่วนตัว ตัดเสียงร้อง และแสดงเนื้อเพลงเรียลไทม์ ซิงค์ข้ามอุปกรณ์",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

@@ -1,0 +1,508 @@
+import { useState, useEffect, useRef, useCallback } from 'react';
+import { RoomState, Song, UserProfile, Playlist, QueueItem, LyricsData } from '../types';
+import { POPULAR_KARAOKE_HITS } from '../data/defaultCatalog';
+import { audioEngine } from '../utils/audioEngine';
+
+const DEFAULT_USER: UserProfile = {
+  id: 'user-' + Math.random().toString(36).substring(2, 7),
+  name: 'นักร้องเสียงใส 🎤',
+  avatar: '🎤',
+  favorites: [POPULAR_KARAOKE_HITS[0]],
+  playlists: [
+    {
+      id: 'pl-favorites',
+      name: 'เพลงโปรดของฉัน ❤️',
+      description: 'เพลงที่ร้องบ่อยและชอบมากที่สุด',
+      songs: [POPULAR_KARAOKE_HITS[0], POPULAR_KARAOKE_HITS[2]],
+      createdAt: Date.now(),
+      color: '#ec4899',
+    },
+    {
+      id: 'pl-party',
+      name: 'ปาร์ตี้สุดมันส์ 🎸🔥',
+      description: 'เพลงเร็ว ดนตรีร็อค ปลุกพลังทั้งตี้',
+      songs: [POPULAR_KARAOKE_HITS[1], POPULAR_KARAOKE_HITS[3]],
+      createdAt: Date.now(),
+      color: '#f59e0b',
+    },
+  ],
+};
+
+export function useRoomSync(initialRoomId = 'KARA-8888') {
+  const [roomId, setRoomId] = useState<string>(() => {
+    const urlParams = new URLSearchParams(window.location.search);
+    return urlParams.get('room')?.toUpperCase() || initialRoomId;
+  });
+
+  const [user, setUser] = useState<UserProfile>(() => {
+    const saved = localStorage.getItem('karaoke_user_profile');
+    if (saved) {
+      try {
+        return JSON.parse(saved);
+      } catch (e) {}
+    }
+    return DEFAULT_USER;
+  });
+
+  const [roomState, setRoomState] = useState<RoomState>({
+    roomId,
+    currentSong: null,
+    queue: [],
+    history: [],
+    isPlaying: false,
+    currentTime: 0,
+    volume: 85,
+    isMuted: false,
+    members: [],
+  });
+
+  const [isConnected, setIsConnected] = useState(false);
+  const socketRef = useRef<WebSocket | null>(null);
+  const reconnectTimeoutRef = useRef<any>(null);
+  const bcRef = useRef<BroadcastChannel | null>(null);
+  const lastWsSyncRef = useRef<number>(0);
+
+  // BroadcastChannel for instant 0ms sync between tabs/windows on the same browser (e.g. Main Screen & Popout Monitor)
+  useEffect(() => {
+    if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
+      const channelName = `karaoke_sync_${roomId}`;
+      const bc = new BroadcastChannel(channelName);
+      bcRef.current = bc;
+
+      bc.onmessage = (event) => {
+        const data = event.data;
+        if (!data) return;
+        if (data.type === 'PLAYER_SYNC') {
+          const now = Date.now();
+          const latency = data.timestamp ? Math.max(0, (now - data.timestamp) / 1000) : 0;
+          const adjustedTime = typeof data.currentTime === 'number'
+            ? data.currentTime + (data.isPlaying ? latency : 0)
+            : undefined;
+
+          setRoomState((prev) => ({
+            ...prev,
+            isPlaying: typeof data.isPlaying === 'boolean' ? data.isPlaying : prev.isPlaying,
+            currentTime: typeof adjustedTime === 'number' ? adjustedTime : prev.currentTime,
+            volume: typeof data.volume === 'number' ? data.volume : prev.volume,
+            isMuted: typeof data.isMuted === 'boolean' ? data.isMuted : prev.isMuted,
+          }));
+        } else if (data.type === 'ROOM_ACTION_NOTIFY') {
+          if (data.room) {
+            setRoomState(data.room);
+          }
+        }
+      };
+
+      return () => {
+        bc.close();
+        bcRef.current = null;
+      };
+    }
+  }, [roomId]);
+
+  // Save user profile locally
+  useEffect(() => {
+    localStorage.setItem('karaoke_user_profile', JSON.stringify(user));
+  }, [user]);
+
+  // Connect to WebSocket & Room
+  const connectSocket = useCallback(() => {
+    if (socketRef.current?.readyState === WebSocket.OPEN) {
+      socketRef.current.close();
+    }
+
+    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const wsUrl = `${protocol}//${window.location.host}/ws`;
+
+    try {
+      const ws = new WebSocket(wsUrl);
+      socketRef.current = ws;
+
+      ws.onopen = () => {
+        setIsConnected(true);
+        // Send join room message
+        const joinMsg = {
+          type: 'JOIN_ROOM',
+          roomId,
+          member: {
+            id: user.id,
+            name: user.name,
+            avatar: user.avatar,
+            isHost: window.innerWidth >= 768,
+            deviceType: window.innerWidth < 768 ? 'mobile' : 'desktop',
+          },
+        };
+        ws.send(JSON.stringify(joinMsg));
+      };
+
+      ws.onmessage = (event) => {
+        try {
+          const data = JSON.parse(event.data);
+          if (data.type === 'ROOM_UPDATE' && data.room) {
+            setRoomState(data.room);
+
+            // Handle party reactions audio
+            if (data.room.reaction?.id) {
+              const rx = data.room.reaction;
+              if (Date.now() - rx.timestamp < 3000) {
+                audioEngine.playSfx(rx.type);
+              }
+            }
+          }
+        } catch (e) {
+          console.error('Error parsing room update', e);
+        }
+      };
+
+      ws.onclose = () => {
+        setIsConnected(false);
+        // Attempt reconnect after 3 seconds
+        clearTimeout(reconnectTimeoutRef.current);
+        reconnectTimeoutRef.current = setTimeout(connectSocket, 3000);
+      };
+
+      ws.onerror = () => {
+        setIsConnected(false);
+      };
+    } catch (e) {
+      console.warn('WebSocket connection failed, falling back to HTTP sync', e);
+    }
+  }, [roomId, user.id, user.name, user.avatar]);
+
+  // Broadcast member info change when user changes their name/avatar
+  useEffect(() => {
+    if (socketRef.current?.readyState === WebSocket.OPEN) {
+      socketRef.current.send(
+        JSON.stringify({
+          type: 'JOIN_ROOM',
+          roomId,
+          member: {
+            id: user.id,
+            name: user.name,
+            avatar: user.avatar,
+            isHost: window.innerWidth >= 768,
+            deviceType: window.innerWidth < 768 ? 'mobile' : 'desktop',
+          },
+        })
+      );
+    }
+  }, [user.name, user.avatar, roomId, user.id]);
+
+  // Initial HTTP fetch & fallback polling when WebSocket is disconnected
+  useEffect(() => {
+    let isMounted = true;
+
+    const fetchRoomHttp = async () => {
+      try {
+        const res = await fetch(`/api/room/${roomId}`);
+        if (res.ok && isMounted) {
+          const data = await res.json();
+          if (data && data.roomId) {
+            setRoomState(data);
+          }
+        }
+      } catch (err) {
+        // Fallback quiet
+      }
+    };
+
+    // Immediate initial sync
+    fetchRoomHttp();
+
+    // Periodic poll if socket not active or closed
+    const pollTimer = setInterval(() => {
+      if (!socketRef.current || socketRef.current.readyState !== WebSocket.OPEN) {
+        fetchRoomHttp();
+      }
+    }, 2000);
+
+    return () => {
+      isMounted = false;
+      clearInterval(pollTimer);
+    };
+  }, [roomId]);
+
+  useEffect(() => {
+    connectSocket();
+    return () => {
+      clearTimeout(reconnectTimeoutRef.current);
+      if (socketRef.current) {
+        socketRef.current.close();
+      }
+    };
+  }, [connectSocket]);
+
+  // Send action to server
+  const sendAction = useCallback(
+    async (action: string, payload: any) => {
+      if (socketRef.current && socketRef.current.readyState === WebSocket.OPEN) {
+        socketRef.current.send(
+          JSON.stringify({
+            type: 'ACTION',
+            roomId,
+            action,
+            payload,
+          })
+        );
+      } else {
+        // HTTP fallback
+        try {
+          const res = await fetch(`/api/room/${roomId}/action`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action, payload }),
+          });
+          if (res.ok) {
+            const data = await res.json();
+            if (data.room) setRoomState(data.room);
+          }
+        } catch (e) {
+          console.error('Failed to send action via HTTP', e);
+        }
+      }
+    },
+    [roomId]
+  );
+
+  // High-level Actions
+  const addToQueue = useCallback(
+    (song: Song, priority = false) => {
+      sendAction('QUEUE_ADD', {
+        song,
+        priority,
+        requestedBy: {
+          id: user.id,
+          name: user.name,
+          avatar: user.avatar,
+        },
+      });
+    },
+    [sendAction, user]
+  );
+
+  const removeFromQueue = useCallback(
+    (queueId: string) => {
+      sendAction('QUEUE_REMOVE', { queueId });
+    },
+    [sendAction]
+  );
+
+  const reorderQueue = useCallback(
+    (sourceIndex: number, destinationIndex: number) => {
+      sendAction('QUEUE_REORDER', { sourceIndex, destinationIndex });
+    },
+    [sendAction]
+  );
+
+  const playNow = useCallback(
+    (song: Song) => {
+      sendAction('PLAY_NOW', {
+        song,
+        requestedBy: {
+          id: user.id,
+          name: user.name,
+          avatar: user.avatar,
+        },
+      });
+    },
+    [sendAction, user]
+  );
+
+  const nextSong = useCallback(() => {
+    setRoomState((prev) => {
+      const nextQueue = [...prev.queue];
+      const nextSongItem = nextQueue.shift() || null;
+      const history = prev.currentSong
+        ? [{ ...prev.currentSong, status: 'completed' as const }, ...prev.history]
+        : prev.history;
+      return {
+        ...prev,
+        currentSong: nextSongItem ? { ...nextSongItem, status: 'playing' as const } : null,
+        queue: nextQueue,
+        history,
+        currentLyrics: null,
+        isPlaying: !!nextSongItem,
+        currentTime: 0,
+      };
+    });
+    sendAction('NEXT_SONG', {});
+  }, [sendAction]);
+
+  const replaySong = useCallback(() => {
+    sendAction('REPLAY_SONG', {});
+  }, [sendAction]);
+
+  const togglePlay = useCallback(() => {
+    setRoomState((prev) => {
+      const nextState = !prev.isPlaying;
+      if (bcRef.current) {
+        try {
+          bcRef.current.postMessage({
+            type: 'PLAYER_SYNC',
+            isPlaying: nextState,
+            currentTime: prev.currentTime,
+          });
+        } catch (e) {}
+      }
+      sendAction('TOGGLE_PLAY', {});
+      return { ...prev, isPlaying: nextState };
+    });
+  }, [sendAction]);
+
+  const setPlayState = useCallback(
+    (isPlaying: boolean) => {
+      setRoomState((prev) => {
+        if (bcRef.current) {
+          try {
+            bcRef.current.postMessage({
+              type: 'PLAYER_SYNC',
+              isPlaying,
+              currentTime: prev.currentTime,
+            });
+          } catch (e) {}
+        }
+        return { ...prev, isPlaying };
+      });
+      sendAction(isPlaying ? 'PLAY' : 'PAUSE', {});
+    },
+    [sendAction]
+  );
+
+  const syncPlayerState = useCallback(
+    (isPlaying: boolean, currentTime: number, volume?: number, isMuted?: boolean) => {
+      const now = Date.now();
+      // Send high-frequency immediate sync to BroadcastChannel (0ms latency between tabs/windows)
+      if (bcRef.current) {
+        try {
+          bcRef.current.postMessage({
+            type: 'PLAYER_SYNC',
+            isPlaying,
+            currentTime,
+            volume,
+            isMuted,
+            timestamp: now,
+          });
+        } catch (e) {}
+      }
+      // Send WebSocket sync periodically or immediately on state changes
+      if (now - lastWsSyncRef.current > 500) {
+        lastWsSyncRef.current = now;
+        sendAction('PLAYER_SYNC', { isPlaying, currentTime, volume, isMuted, timestamp: now });
+      }
+    },
+    [sendAction]
+  );
+
+  const sendReaction = useCallback(
+    (type: 'applause' | 'cheer' | 'horn' | 'heart') => {
+      audioEngine.playSfx(type);
+      sendAction('SEND_REACTION', {
+        type,
+        sender: user.name,
+      });
+    },
+    [sendAction, user.name]
+  );
+
+  const updateLyrics = useCallback(
+    (lyrics: LyricsData | null) => {
+      setRoomState((prev) => ({ ...prev, currentLyrics: lyrics }));
+      sendAction('UPDATE_LYRICS', { lyrics });
+    },
+    [sendAction]
+  );
+
+  // User Playlist & Favorite Management
+  const toggleFavorite = useCallback((song: Song) => {
+    setUser((prev) => {
+      const exists = prev.favorites.some((s) => s.id === song.id);
+      const newFavs = exists
+        ? prev.favorites.filter((s) => s.id !== song.id)
+        : [song, ...prev.favorites];
+      return { ...prev, favorites: newFavs };
+    });
+  }, []);
+
+  const createPlaylist = useCallback((name: string, description = '') => {
+    const colors = ['#ec4899', '#8b5cf6', '#3b82f6', '#10b981', '#f59e0b', '#06b6d4'];
+    const randomColor = colors[Math.floor(Math.random() * colors.length)];
+    const newPlaylist: Playlist = {
+      id: 'pl-' + Date.now(),
+      name: name.trim() || 'เพลย์ลิสต์ใหม่',
+      description,
+      songs: [],
+      createdAt: Date.now(),
+      color: randomColor,
+    };
+    setUser((prev) => ({
+      ...prev,
+      playlists: [newPlaylist, ...prev.playlists],
+    }));
+  }, []);
+
+  const deletePlaylist = useCallback((playlistId: string) => {
+    setUser((prev) => ({
+      ...prev,
+      playlists: prev.playlists.filter((p) => p.id !== playlistId),
+    }));
+  }, []);
+
+  const addSongToPlaylist = useCallback((playlistId: string, song: Song) => {
+    setUser((prev) => ({
+      ...prev,
+      playlists: prev.playlists.map((pl) => {
+        if (pl.id === playlistId) {
+          const exists = pl.songs.some((s) => s.id === song.id);
+          return exists ? pl : { ...pl, songs: [...pl.songs, song] };
+        }
+        return pl;
+      }),
+    }));
+  }, []);
+
+  const removeSongFromPlaylist = useCallback((playlistId: string, songId: string) => {
+    setUser((prev) => ({
+      ...prev,
+      playlists: prev.playlists.map((pl) =>
+        pl.id === playlistId
+          ? { ...pl, songs: pl.songs.filter((s) => s.id !== songId) }
+          : pl
+      ),
+    }));
+  }, []);
+
+  const changeRoom = useCallback((newId: string) => {
+    const cleanId = newId.trim().toUpperCase();
+    if (cleanId) {
+      setRoomId(cleanId);
+      const url = new URL(window.location.href);
+      url.searchParams.set('room', cleanId);
+      window.history.pushState({}, '', url.toString());
+    }
+  }, []);
+
+  return {
+    roomId,
+    user,
+    setUser,
+    roomState,
+    isConnected,
+    addToQueue,
+    removeFromQueue,
+    reorderQueue,
+    playNow,
+    nextSong,
+    replaySong,
+    togglePlay,
+    setPlayState,
+    syncPlayerState,
+    sendReaction,
+    updateLyrics,
+    toggleFavorite,
+    createPlaylist,
+    deletePlaylist,
+    addSongToPlaylist,
+    removeSongFromPlaylist,
+    changeRoom,
+  };
+}

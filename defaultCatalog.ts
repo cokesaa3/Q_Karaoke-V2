@@ -1,0 +1,85 @@
+import { Song } from '../types';
+
+export const POPULAR_KARAOKE_HITS: Song[] = [
+  {
+    id: 'f8G6yX8z17Y',
+    title: 'โต๊ะริม (melt)',
+    artist: 'NONT TANONT',
+    channelTitle: 'LOVEiS+',
+    thumbnail: 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=600&auto=format&fit=crop&q=80',
+    durationFormatted: '4:15',
+    youtubeUrl: 'https://www.youtube.com/watch?v=f8G6yX8z17Y',
+  },
+  {
+    id: 't-7cTfW_mG0',
+    title: 'ทรงอย่างแบด (Bad Boy)',
+    artist: 'Paper Planes',
+    channelTitle: 'Genierock',
+    thumbnail: 'https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=600&auto=format&fit=crop&q=80',
+    durationFormatted: '3:20',
+    youtubeUrl: 'https://www.youtube.com/watch?v=t-7cTfW_mG0',
+  },
+  {
+    id: 'v_zS30D3g4Q',
+    title: 'รักแท้ (True Love)',
+    artist: 'NuNew',
+    channelTitle: 'DMD MUSIC',
+    thumbnail: 'https://images.unsplash.com/photo-1493225457124-a3eb161ffa5f?w=600&auto=format&fit=crop&q=80',
+    durationFormatted: '3:45',
+    youtubeUrl: 'https://www.youtube.com/watch?v=v_zS30D3g4Q',
+  },
+  {
+    id: 'J0t_7vTfVUk',
+    title: 'ใจสั่งมา',
+    artist: 'เสก โลโซ (LOSO)',
+    channelTitle: 'GMM GRAMMY OFFICIAL',
+    thumbnail: 'https://images.unsplash.com/photo-1465847899084-d164df4dedc6?w=600&auto=format&fit=crop&q=80',
+    durationFormatted: '3:35',
+    youtubeUrl: 'https://www.youtube.com/watch?v=J0t_7vTfVUk',
+  },
+  {
+    id: '3JZ_D3ELwOQ',
+    title: 'Perfect',
+    artist: 'Ed Sheeran',
+    channelTitle: 'Ed Sheeran',
+    thumbnail: 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=600&auto=format&fit=crop&q=80',
+    durationFormatted: '4:23',
+    youtubeUrl: 'https://www.youtube.com/watch?v=3JZ_D3ELwOQ',
+  },
+  {
+    id: 'kffacxfA7G4',
+    title: 'Baby',
+    artist: 'Justin Bieber ft. Ludacris',
+    channelTitle: 'Justin Bieber',
+    thumbnail: 'https://images.unsplash.com/photo-1516450360452-9312f5e86fc7?w=600&auto=format&fit=crop&q=80',
+    durationFormatted: '3:40',
+    youtubeUrl: 'https://www.youtube.com/watch?v=kffacxfA7G4',
+  },
+  {
+    id: 'ARM38y40_6k',
+    title: 'พิง (เพลงประกอบละคร กระเช้าสีดา)',
+    artist: 'NONT TANONT',
+    channelTitle: 'OneMusic',
+    thumbnail: 'https://images.unsplash.com/photo-1487180144351-b8472da7d491?w=600&auto=format&fit=crop&q=80',
+    durationFormatted: '4:08',
+    youtubeUrl: 'https://www.youtube.com/watch?v=ARM38y40_6k',
+  },
+  {
+    id: 'armS_fH2e34',
+    title: 'ซ่อนกลิ่น',
+    artist: 'PALMY (ปาล์มมี่)',
+    channelTitle: 'Genierock',
+    thumbnail: 'https://images.unsplash.com/photo-1501386761578-eac5c94b800a?w=600&auto=format&fit=crop&q=80',
+    durationFormatted: '4:18',
+    youtubeUrl: 'https://www.youtube.com/watch?v=armS_fH2e34',
+  }
+];
+
+export const GENRE_PRESETS = [
+  { label: '🔥 ฮิตติดลมบน', query: 'เพลงฮิต คาราโอเกะ' },
+  { label: '🎸 ร็อคในตำนาน (LOSO, Bodyslam)', query: 'เพลงร็อคไทย คาราโอเกะ' },
+  { label: '💖 ป๊อปหวานซึ้ง', query: 'เพลงป๊อปไทย ซึ้งๆ คาราโอเกะ' },
+  { label: '💃 สายแดนซ์ / ลูกทุ่ง', query: 'เพลงลูกทุ่ง คาราโอเกะ แดนซ์' },
+  { label: '🌍 International Hits', query: 'karaoke songs english hits' },
+  { label: '✨ T-POP & K-POP', query: 'T-pop karaoke' },
+];
