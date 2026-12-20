@@ -7,7 +7,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { useRoomSync } from './useRoomSync';
 import { Song, AudioDspSettings } from './types';
 import { YouTubePlayer } from './YouTubePlayer';
-import { KaraokeLyrics } from './components/KaraokeLyrics';
+import { KaraokeLyrics } from './KaraokeLyrics';
 import { VocalAndAudioControls } from './VocalAndAudioControls';
 import { SongSearchAndPaste } from './components/SongSearchAndPaste';
 import { QueueManager } from './components/QueueManager';
