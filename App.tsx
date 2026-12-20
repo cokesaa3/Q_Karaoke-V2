@@ -11,7 +11,7 @@ import { KaraokeLyrics } from './KaraokeLyrics';
 import { VocalAndAudioControls } from './VocalAndAudioControls';
 import { SongSearchAndPaste } from './SongSearchAndPaste';
 import { QueueManager } from './QueueManager';
-import { PlaylistManager } from './components/PlaylistManager';
+import { PlaylistManager } from './PlaylistManager';
 import { MultiDeviceModal } from './components/MultiDeviceModal';
 import { MobileRemoteView } from './components/MobileRemoteView';
 import { MonitorScreenView } from './components/MonitorScreenView';
