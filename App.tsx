@@ -8,7 +8,7 @@ import { useRoomSync } from './useRoomSync';
 import { Song, AudioDspSettings } from './types';
 import { YouTubePlayer } from './components/YouTubePlayer';
 import { KaraokeLyrics } from './components/KaraokeLyrics';
-import { VocalAndAudioControls } from './components/VocalAndAudioControls';
+import { VocalAndAudioControls } from './VocalAndAudioControls';
 import { SongSearchAndPaste } from './components/SongSearchAndPaste';
 import { QueueManager } from './components/QueueManager';
 import { PlaylistManager } from './components/PlaylistManager';
