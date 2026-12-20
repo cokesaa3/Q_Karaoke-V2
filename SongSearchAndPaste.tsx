@@ -38,7 +38,7 @@ export const SongSearchAndPaste: React.FC<SongSearchAndPasteProps> = ({
   const [addedSongId, setAddedSongId] = useState<string | null>(null);
   const [playlistDropdownSong, setPlaylistDropdownSong] = useState<Song | null>(null);
 
-  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const mediaRecorderRef = useRef<any>(null);
   const audioChunksRef = useRef<Blob[]>([]);
 
   // Search function
@@ -71,76 +71,64 @@ export const SongSearchAndPaste: React.FC<SongSearchAndPasteProps> = ({
     handleSearch(query);
   };
 
-  // Voice Search with gemini-3.5-transcribe
+  // Voice Search using browser Web Speech API (zero server cost, works on Vercel)
   const startVoiceSearch = async () => {
+    const SpeechRecognition =
+      (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+
+    if (!SpeechRecognition) {
+      setVoiceStatus('เบราว์เซอร์นี้ไม่รองรับการค้นหาด้วยเสียง แนะนำใช้ Google Chrome หรือ Edge');
+      setTimeout(() => setVoiceStatus(null), 4000);
+      return;
+    }
+
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      audioChunksRef.current = [];
-      const recorder = new MediaRecorder(stream);
-      mediaRecorderRef.current = recorder;
+      const recognition = new SpeechRecognition();
+      recognition.lang = 'th-TH';
+      recognition.interimResults = false;
+      recognition.maxAlternatives = 1;
+      mediaRecorderRef.current = recognition;
 
-      recorder.ondataavailable = (e) => {
-        if (e.data.size > 0) {
-          audioChunksRef.current.push(e.data);
-        }
-      };
-
-      recorder.onstop = async () => {
-        const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
-        stream.getTracks().forEach((t) => t.stop());
-        setVoiceStatus('AI กำลังถอดเสียงเพลง...');
-
-        // Convert blob to base64
-        const reader = new FileReader();
-        reader.readAsDataURL(audioBlob);
-        reader.onloadend = async () => {
-          const base64Data = (reader.result as string).split(',')[1];
-          try {
-            const res = await fetch('/api/transcribe', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                audioData: base64Data,
-                mimeType: 'audio/webm',
-              }),
-            });
-            const data = await res.json();
-            if (data.text) {
-              setQuery(data.text);
-              handleSearch(data.text);
-              setVoiceStatus(`ค้นพบ: "${data.text}"`);
-            } else {
-              setVoiceStatus('ไม่พบเสียงร้อง ลองพูดชื่อเพลงใหม่อีกครั้ง');
-            }
-          } catch (err) {
-            setVoiceStatus('การถอดเสียงล้มเหลว ลองใหม่อีกครั้ง');
-          } finally {
-            setTimeout(() => setVoiceStatus(null), 3500);
-            setIsRecordingVoice(false);
-          }
-        };
-      };
-
-      recorder.start();
       setIsRecordingVoice(true);
-      setVoiceStatus('กำลังฟัง... พูดหรือฮัมชื่อเพลงได้เลย');
+      setVoiceStatus('กำลังฟัง... พูดชื่อเพลงหรือศิลปินได้เลย');
 
-      // Auto stop after 4.5 seconds
-      setTimeout(() => {
-        if (recorder.state === 'recording') {
-          recorder.stop();
+      recognition.onresult = (event: any) => {
+        const transcript = event.results?.[0]?.[0]?.transcript?.trim();
+        if (transcript) {
+          setQuery(transcript);
+          handleSearch(transcript);
+          setVoiceStatus(`ค้นพบ: "${transcript}"`);
+        } else {
+          setVoiceStatus('ไม่ได้ยินชื่อเพลง ลองพูดใหม่อีกครั้ง');
         }
-      }, 4500);
+        setTimeout(() => setVoiceStatus(null), 3500);
+        setIsRecordingVoice(false);
+      };
+
+      recognition.onerror = () => {
+        setVoiceStatus('กรุณาอนุญาตใช้งานไมโครโฟนหรือลองพูดใหม่อีกครั้ง');
+        setTimeout(() => setVoiceStatus(null), 3500);
+        setIsRecordingVoice(false);
+      };
+
+      recognition.onend = () => {
+        setIsRecordingVoice(false);
+      };
+
+      recognition.start();
     } catch (err) {
-      console.warn('Microphone error', err);
-      setVoiceStatus('กรุณาอนุญาตใช้งานไมโครโฟนเพื่อค้นหาด้วยเสียง');
+      console.warn('Speech recognition error', err);
+      setVoiceStatus('ไม่สามารถเริ่มค้นหาด้วยเสียงได้');
       setTimeout(() => setVoiceStatus(null), 3000);
+      setIsRecordingVoice(false);
     }
   };
 
   const stopVoiceSearch = () => {
-    if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
-      mediaRecorderRef.current.stop();
+    if (mediaRecorderRef.current && typeof mediaRecorderRef.current.stop === 'function') {
+      try {
+        mediaRecorderRef.current.stop();
+      } catch {}
     }
     setIsRecordingVoice(false);
   };
@@ -204,7 +192,7 @@ export const SongSearchAndPaste: React.FC<SongSearchAndPasteProps> = ({
           )}
         </div>
 
-        {/* Voice Search Button (gemini-3.5-transcribe) */}
+        {/* Voice Search Button */}
         <button
           type="button"
           onClick={isRecordingVoice ? stopVoiceSearch : startVoiceSearch}
@@ -213,7 +201,7 @@ export const SongSearchAndPaste: React.FC<SongSearchAndPasteProps> = ({
               ? 'bg-rose-600 border-rose-500 text-white animate-pulse shadow-lg shadow-rose-600/40'
               : 'bg-slate-800 border-slate-700 text-slate-300 hover:text-white hover:bg-slate-700'
           }`}
-          title="ค้นหาด้วยเสียงพูด (AI Voice Search)"
+          title="ค้นหาด้วยเสียงพูด (Voice Search)"
         >
           {isRecordingVoice ? <Mic className="w-5 h-5" /> : <Mic className="w-5 h-5" />}
         </button>

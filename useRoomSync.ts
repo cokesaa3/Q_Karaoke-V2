@@ -28,6 +28,148 @@ const DEFAULT_USER: UserProfile = {
   ],
 };
 
+function loadSavedRoom(roomId: string): RoomState {
+  const blank: RoomState = {
+    roomId,
+    currentSong: null,
+    queue: [],
+    history: [],
+    isPlaying: false,
+    currentTime: 0,
+    volume: 85,
+    isMuted: false,
+    members: [],
+  };
+  try {
+    const raw = localStorage.getItem(`karaoke_room_${roomId}`);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') {
+        return { ...blank, ...parsed, roomId };
+      }
+    }
+  } catch {}
+  return blank;
+}
+
+function saveRoomLocal(room: RoomState) {
+  try {
+    localStorage.setItem(`karaoke_room_${room.roomId}`, JSON.stringify(room));
+  } catch {}
+}
+
+function applyRoomActionLocal(prev: RoomState, action: string, payload: any = {}): RoomState {
+  const room: RoomState = {
+    ...prev,
+    queue: [...(prev.queue || [])],
+    history: [...(prev.history || [])],
+  };
+  switch (action) {
+    case 'QUEUE_ADD': {
+      if (!payload.song?.id) return prev;
+      const item: QueueItem = {
+        queueId: `q-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        song: payload.song,
+        requestedBy: payload.requestedBy || { id: 'anon', name: 'Guest', avatar: '🎤' },
+        addedAt: Date.now(),
+        status: 'waiting',
+      };
+      if (payload.priority) {
+        room.queue.unshift(item);
+      } else {
+        room.queue.push(item);
+      }
+      if (!room.currentSong) {
+        const next = room.queue.shift()!;
+        room.currentSong = { ...next, status: 'playing' };
+        room.isPlaying = true;
+        room.currentTime = 0;
+        room.currentLyrics = null;
+      }
+      return room;
+    }
+    case 'PLAY_NOW': {
+      if (!payload.song?.id) return prev;
+      if (room.currentSong) {
+        room.history.unshift({ ...room.currentSong, status: 'completed' });
+      }
+      room.currentSong = {
+        queueId: `now-${Date.now()}`,
+        song: payload.song,
+        requestedBy: payload.requestedBy || { id: 'guest', name: 'Guest', avatar: '🎤' },
+        addedAt: Date.now(),
+        status: 'playing',
+      };
+      room.currentLyrics = null;
+      room.isPlaying = true;
+      room.currentTime = 0;
+      return room;
+    }
+    case 'QUEUE_REMOVE':
+      room.queue = room.queue.filter((item) => item.queueId !== payload.queueId);
+      return room;
+    case 'QUEUE_REORDER': {
+      const { sourceIndex, destinationIndex } = payload;
+      if (
+        sourceIndex === destinationIndex ||
+        sourceIndex < 0 ||
+        sourceIndex >= room.queue.length ||
+        destinationIndex < 0 ||
+        destinationIndex >= room.queue.length
+      ) {
+        return prev;
+      }
+      const [moved] = room.queue.splice(sourceIndex, 1);
+      room.queue.splice(destinationIndex, 0, moved);
+      return room;
+    }
+    case 'NEXT_SONG': {
+      if (room.currentSong) {
+        room.history.unshift({ ...room.currentSong, status: 'completed' });
+      }
+      const next = room.queue.shift() || null;
+      room.currentSong = next ? { ...next, status: 'playing' } : null;
+      room.isPlaying = !!room.currentSong;
+      room.currentTime = 0;
+      room.currentLyrics = null;
+      return room;
+    }
+    case 'REPLAY_SONG':
+      if (!room.currentSong) return prev;
+      room.currentTime = 0;
+      room.isPlaying = true;
+      return room;
+    case 'TOGGLE_PLAY':
+      room.isPlaying = !room.isPlaying;
+      return room;
+    case 'PLAY':
+      room.isPlaying = true;
+      return room;
+    case 'PAUSE':
+      room.isPlaying = false;
+      return room;
+    case 'PLAYER_SYNC':
+      if (typeof payload.isPlaying === 'boolean') room.isPlaying = payload.isPlaying;
+      if (typeof payload.currentTime === 'number') room.currentTime = payload.currentTime;
+      if (typeof payload.volume === 'number') room.volume = payload.volume;
+      if (typeof payload.isMuted === 'boolean') room.isMuted = payload.isMuted;
+      return room;
+    case 'UPDATE_LYRICS':
+      room.currentLyrics = payload.lyrics ?? null;
+      return room;
+    case 'SEND_REACTION':
+      room.reaction = {
+        id: `react-${Date.now()}`,
+        type: payload.type || 'applause',
+        sender: payload.sender || 'เพื่อนร่วมตี้',
+        timestamp: Date.now(),
+      };
+      return room;
+    default:
+      return prev;
+  }
+}
+
 export function useRoomSync(initialRoomId = 'KARA-8888') {
   const [roomId, setRoomId] = useState<string>(() => {
     const urlParams = new URLSearchParams(window.location.search);
@@ -44,17 +186,7 @@ export function useRoomSync(initialRoomId = 'KARA-8888') {
     return DEFAULT_USER;
   });
 
-  const [roomState, setRoomState] = useState<RoomState>({
-    roomId,
-    currentSong: null,
-    queue: [],
-    history: [],
-    isPlaying: false,
-    currentTime: 0,
-    volume: 85,
-    isMuted: false,
-    members: [],
-  });
+  const [roomState, setRoomState] = useState<RoomState>(() => loadSavedRoom(roomId));
 
   const [isConnected, setIsConnected] = useState(false);
   const socketRef = useRef<WebSocket | null>(null);
@@ -62,6 +194,8 @@ export function useRoomSync(initialRoomId = 'KARA-8888') {
   const bcRef = useRef<BroadcastChannel | null>(null);
   const lastWsSyncRef = useRef<number>(0);
   const lastSyncedPlayerRef = useRef<{ isPlaying?: boolean; volume?: number; isMuted?: boolean }>({});
+  // Circuit breaker: when remote Blob storage returns 503/403, run locally and back off for 5 min
+  const remoteBlockedUntilRef = useRef<number>(0);
 
   // BroadcastChannel for instant 0ms sync between tabs/windows on the same browser (e.g. Main Screen & Popout Monitor)
   useEffect(() => {
@@ -198,18 +332,26 @@ export function useRoomSync(initialRoomId = 'KARA-8888') {
   // Initial HTTP fetch & fallback polling when WebSocket is disconnected
   useEffect(() => {
     let isMounted = true;
+    // Load local room snapshot immediately when switching rooms
+    setRoomState(loadSavedRoom(roomId));
 
     const fetchRoomHttp = async () => {
+      if (Date.now() < remoteBlockedUntilRef.current) return;
       try {
         const res = await fetch(`/api/room/${roomId}`);
         if (res.ok && isMounted) {
           const data = await res.json();
           if (data && data.roomId) {
+            remoteBlockedUntilRef.current = 0;
             setRoomState(data);
+            saveRoomLocal(data);
           }
+        } else if (res.status === 503 || res.status === 403) {
+          // Back off for 5 minutes to avoid spamming failing Blob storage
+          remoteBlockedUntilRef.current = Date.now() + 5 * 60 * 1000;
         }
       } catch (err) {
-        // Fallback quiet
+        // Fallback quiet; local state stays active
       }
     };
 
@@ -249,9 +391,22 @@ export function useRoomSync(initialRoomId = 'KARA-8888') {
     };
   }, [connectSocket]);
 
-  // Send action to server
+  // Send action to server with instant optimistic local update + localStorage/BroadcastChannel persistence
   const sendAction = useCallback(
     async (action: string, payload: any) => {
+      // 1. Always apply immediately in local state + localStorage + BroadcastChannel (0ms latency)
+      setRoomState((prev) => {
+        const next = applyRoomActionLocal(prev, action, payload);
+        saveRoomLocal(next);
+        if (bcRef.current && action !== 'PLAYER_SYNC') {
+          try {
+            bcRef.current.postMessage({ type: 'ROOM_ACTION_NOTIFY', room: next });
+          } catch (e) {}
+        }
+        return next;
+      });
+
+      // 2. Sync to WebSocket (dev) or HTTP API (prod) if remote storage isn't in backoff
       if (!import.meta.env.PROD && socketRef.current && socketRef.current.readyState === WebSocket.OPEN) {
         socketRef.current.send(
           JSON.stringify({
@@ -261,21 +416,32 @@ export function useRoomSync(initialRoomId = 'KARA-8888') {
             payload,
           })
         );
-      } else {
-        // HTTP fallback
-        try {
-          const res = await fetch(`/api/room/${roomId}/action`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ action, payload }),
-          });
-          if (res.ok) {
-            const data = await res.json();
-            if (data.room) setRoomState(data.room);
+        return;
+      }
+
+      if (Date.now() < remoteBlockedUntilRef.current) {
+        return;
+      }
+
+      try {
+        const res = await fetch(`/api/room/${roomId}/action`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action, payload }),
+        });
+        if (res.ok) {
+          remoteBlockedUntilRef.current = 0;
+          const data = await res.json();
+          if (data.room) {
+            setRoomState(data.room);
+            saveRoomLocal(data.room);
           }
-        } catch (e) {
-          console.error('Failed to send action via HTTP', e);
+        } else if (res.status === 503 || res.status === 403) {
+          // Remote Blob storage unavailable (e.g. quota exceeded) -> keep local state and back off
+          remoteBlockedUntilRef.current = Date.now() + 5 * 60 * 1000;
         }
+      } catch (e) {
+        console.warn('Remote sync unavailable, running in local room mode', e);
       }
     },
     [roomId]
@@ -326,22 +492,6 @@ export function useRoomSync(initialRoomId = 'KARA-8888') {
   );
 
   const nextSong = useCallback(() => {
-    setRoomState((prev) => {
-      const nextQueue = [...prev.queue];
-      const nextSongItem = nextQueue.shift() || null;
-      const history = prev.currentSong
-        ? [{ ...prev.currentSong, status: 'completed' as const }, ...prev.history]
-        : prev.history;
-      return {
-        ...prev,
-        currentSong: nextSongItem ? { ...nextSongItem, status: 'playing' as const } : null,
-        queue: nextQueue,
-        history,
-        currentLyrics: null,
-        isPlaying: !!nextSongItem,
-        currentTime: 0,
-      };
-    });
     sendAction('NEXT_SONG', {});
   }, [sendAction]);
 
@@ -350,36 +500,11 @@ export function useRoomSync(initialRoomId = 'KARA-8888') {
   }, [sendAction]);
 
   const togglePlay = useCallback(() => {
-    setRoomState((prev) => {
-      const nextState = !prev.isPlaying;
-      if (bcRef.current) {
-        try {
-          bcRef.current.postMessage({
-            type: 'PLAYER_SYNC',
-            isPlaying: nextState,
-            currentTime: prev.currentTime,
-          });
-        } catch (e) {}
-      }
-      sendAction('TOGGLE_PLAY', {});
-      return { ...prev, isPlaying: nextState };
-    });
+    sendAction('TOGGLE_PLAY', {});
   }, [sendAction]);
 
   const setPlayState = useCallback(
     (isPlaying: boolean) => {
-      setRoomState((prev) => {
-        if (bcRef.current) {
-          try {
-            bcRef.current.postMessage({
-              type: 'PLAYER_SYNC',
-              isPlaying,
-              currentTime: prev.currentTime,
-            });
-          } catch (e) {}
-        }
-        return { ...prev, isPlaying };
-      });
       sendAction(isPlaying ? 'PLAY' : 'PAUSE', {});
     },
     [sendAction]
