@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Song, AudioDspSettings } from '../types';
-import { audioEngine } from '../utils/audioEngine';
+import { audioEngine } from './audioEngine';
 import {
   Volume2,
   Sliders,
