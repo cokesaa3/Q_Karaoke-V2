@@ -12,15 +12,15 @@ export async function readRoom(roomId) {
 
 export async function updateRoom(roomId, mutate) {
   const id = String(roomId || 'KARA-8888').toUpperCase();
-  for (let attempt = 0; attempt < 7; attempt++) {
+  for (let attempt = 0; attempt < 3; attempt++) {
     const existing = await get(key(id), { access: 'private', useCache: false });
     const room = existing ? JSON.parse(await new Response(existing.stream).text()) : blank(id);
     mutate(room);
     try {
-      await put(key(id), JSON.stringify(room), { access: 'private', contentType: 'application/json', addRandomSuffix: false, allowOverwrite: !!existing, ...(existing ? { ifMatch: existing.blob.etag } : {}) });
+      await put(key(id), JSON.stringify(room), { access: 'private', contentType: 'application/json', addRandomSuffix: false, allowOverwrite: true });
       return room;
     } catch (error) {
-      if (attempt === 6) throw error;
+      if (attempt === 2) throw error;
       await new Promise(resolve => setTimeout(resolve, 75 * (2 ** attempt)));
     }
   }
