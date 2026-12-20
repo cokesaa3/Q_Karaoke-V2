@@ -211,7 +211,7 @@ export function useRoomSync(initialRoomId = 'KARA-8888') {
 
     // Periodic poll if socket not active or closed
     const pollTimer = setInterval(() => {
-      if (!socketRef.current || socketRef.current.readyState !== WebSocket.OPEN) {
+      if (import.meta.env.PROD || !socketRef.current || socketRef.current.readyState !== WebSocket.OPEN) {
         fetchRoomHttp();
       }
     }, 2000);
@@ -235,7 +235,7 @@ export function useRoomSync(initialRoomId = 'KARA-8888') {
   // Send action to server
   const sendAction = useCallback(
     async (action: string, payload: any) => {
-      if (socketRef.current && socketRef.current.readyState === WebSocket.OPEN) {
+      if (!import.meta.env.PROD && socketRef.current && socketRef.current.readyState === WebSocket.OPEN) {
         socketRef.current.send(
           JSON.stringify({
             type: 'ACTION',
@@ -506,3 +506,4 @@ export function useRoomSync(initialRoomId = 'KARA-8888') {
     changeRoom,
   };
 }
+
