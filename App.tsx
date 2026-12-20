@@ -15,7 +15,7 @@ import { PlaylistManager } from './PlaylistManager';
 import { MultiDeviceModal } from './MultiDeviceModal';
 import { MobileRemoteView } from './MobileRemoteView';
 import { MonitorScreenView } from './MonitorScreenView';
-import { MonitorModal } from './components/MonitorModal';
+import { MonitorModal } from './MonitorModal';
 import {
   Mic2,
   Maximize,
