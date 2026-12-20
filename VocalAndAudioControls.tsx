@@ -83,6 +83,7 @@ export const VocalAndAudioControls: React.FC<VocalAndAudioControlsProps> = ({
       audioEngine.setVocalCut(nextMode);
       onUpdateDspSettings((s) => ({ ...s, vocalCutMode: nextMode }));
       setVocalStatusNotice(nextMode ? 'เปิดลดเสียงร้องสำหรับไฟล์ในเครื่องแล้ว' : 'ปิดโหมดคาราโอเกะสำหรับไฟล์ในเครื่องแล้ว');
+      setTimeout(() => setVocalStatusNotice(null), 4000);
       return;
     }
     if (!currentSong) return;
@@ -168,12 +169,37 @@ export const VocalAndAudioControls: React.FC<VocalAndAudioControlsProps> = ({
         <div className="flex items-center justify-between text-xs">
           <span className="text-slate-300">คีย์เพลง <b className="text-white">{dspSettings.pitchShift > 0 ? '+' : ''}{dspSettings.pitchShift}</b> semitone</span>
           <div className="flex gap-2">
-            <button aria-label="ลดคีย์" onClick={() => onUpdateDspSettings(s => { const pitchShift = Math.max(-12, s.pitchShift - 1); audioEngine.setPitchShift(pitchShift); return { ...s, pitchShift }; })} className="p-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-white"><Minus className="w-4 h-4" /></button>
-            <button onClick={() => { audioEngine.setPitchShift(0); onUpdateDspSettings(s => ({ ...s, pitchShift: 0 })); }} className="px-3 rounded-lg bg-slate-700 hover:bg-slate-600 text-white">รีเซ็ต</button>
-            <button aria-label="เพิ่มคีย์" onClick={() => onUpdateDspSettings(s => { const pitchShift = Math.min(12, s.pitchShift + 1); audioEngine.setPitchShift(pitchShift); return { ...s, pitchShift }; })} className="p-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-white"><Plus className="w-4 h-4" /></button>
+            <button aria-label="ลดคีย์" onClick={() => {
+              const next = Math.max(-12, dspSettings.pitchShift - 1);
+              audioEngine.setPitchShift(next);
+              onUpdateDspSettings(s => ({ ...s, pitchShift: next }));
+              if (!localPlaying && !isAudioHooked) {
+                setVocalStatusNotice('เพลง YouTube ต้องกด "เชื่อมต่อเสียงคลิปสด" หรือเลือกไฟล์เพลงในเครื่อง เพื่อให้คีย์เปลี่ยนจริง');
+                setTimeout(() => setVocalStatusNotice(null), 5000);
+              }
+            }} className="p-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-white"><Minus className="w-4 h-4" /></button>
+            <button onClick={() => {
+              audioEngine.setPitchShift(0);
+              onUpdateDspSettings(s => ({ ...s, pitchShift: 0 }));
+            }} className="px-3 rounded-lg bg-slate-700 hover:bg-slate-600 text-white">รีเซ็ต</button>
+            <button aria-label="เพิ่มคีย์" onClick={() => {
+              const next = Math.min(12, dspSettings.pitchShift + 1);
+              audioEngine.setPitchShift(next);
+              onUpdateDspSettings(s => ({ ...s, pitchShift: next }));
+              if (!localPlaying && !isAudioHooked) {
+                setVocalStatusNotice('เพลง YouTube ต้องกด "เชื่อมต่อเสียงคลิปสด" หรือเลือกไฟล์เพลงในเครื่อง เพื่อให้คีย์เปลี่ยนจริง');
+                setTimeout(() => setVocalStatusNotice(null), 5000);
+              }
+            }} className="p-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-white"><Plus className="w-4 h-4" /></button>
           </div>
         </div>
-        {localPlaying && <p className="text-[11px] text-emerald-300">กำลังเล่นไฟล์ในเครื่อง • ปรับคีย์และโหมดคาราโอเกะได้</p>}
+        {localPlaying ? (
+          <p className="text-[11px] text-emerald-300">กำลังเล่นไฟล์ในเครื่อง • ปรับคีย์และลดเสียงร้องใช้งานได้จริง</p>
+        ) : isAudioHooked ? (
+          <p className="text-[11px] text-emerald-300">เชื่อมต่อเสียงคลิปสดแล้ว • ปรับคีย์และตัดเสียงร้องทำงานผ่าน DSP จริง</p>
+        ) : (
+          <p className="text-[11px] text-amber-300/90">หากเล่นจาก YouTube ให้กด &ldquo;เชื่อมต่อเสียงคลิปสด&rdquo; ด้านล่าง หรือเลือกไฟล์เพลงในเครื่องเพื่อให้ปรับคีย์ได้จริง</p>
+        )}
       </div>
       {/* Title & Live Status Indicator */}
       <div className="flex items-center justify-between">
@@ -332,6 +358,3 @@ export const VocalAndAudioControls: React.FC<VocalAndAudioControlsProps> = ({
     </div>
   );
 };
-
-
-
