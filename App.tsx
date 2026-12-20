@@ -4,7 +4,7 @@
  */
 
 import React, { useState, useRef, useEffect } from 'react';
-import { useRoomSync } from './hooks/useRoomSync';
+import { useRoomSync } from './useRoomSync';
 import { Song, AudioDspSettings } from './types';
 import { YouTubePlayer } from './components/YouTubePlayer';
 import { KaraokeLyrics } from './components/KaraokeLyrics';
