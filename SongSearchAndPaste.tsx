@@ -1,6 +1,6 @@
 import React, { useState, useRef } from 'react';
-import { Song, Playlist } from '../types';
-import { POPULAR_KARAOKE_HITS, GENRE_PRESETS } from '../data/defaultCatalog';
+import { Song, Playlist } from './types';
+import { POPULAR_KARAOKE_HITS, GENRE_PRESETS } from './defaultCatalog';
 import {
   Search,
   Link,
