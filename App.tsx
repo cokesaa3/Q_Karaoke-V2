@@ -14,7 +14,7 @@ import { QueueManager } from './QueueManager';
 import { PlaylistManager } from './PlaylistManager';
 import { MultiDeviceModal } from './MultiDeviceModal';
 import { MobileRemoteView } from './MobileRemoteView';
-import { MonitorScreenView } from './components/MonitorScreenView';
+import { MonitorScreenView } from './MonitorScreenView';
 import { MonitorModal } from './components/MonitorModal';
 import {
   Mic2,
