@@ -9,7 +9,7 @@ import { Song, AudioDspSettings } from './types';
 import { YouTubePlayer } from './YouTubePlayer';
 import { KaraokeLyrics } from './KaraokeLyrics';
 import { VocalAndAudioControls } from './VocalAndAudioControls';
-import { SongSearchAndPaste } from './components/SongSearchAndPaste';
+import { SongSearchAndPaste } from './SongSearchAndPaste';
 import { QueueManager } from './components/QueueManager';
 import { PlaylistManager } from './components/PlaylistManager';
 import { MultiDeviceModal } from './components/MultiDeviceModal';
