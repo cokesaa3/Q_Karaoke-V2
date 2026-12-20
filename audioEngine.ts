@@ -35,6 +35,7 @@ class AudioEngine {
   private currentPitch = 0;
   private isVocalCutActive = false;
   private localAudio: HTMLAudioElement | null = null;
+  private localObjectUrl: string | null = null;
   private localSource: MediaElementAudioSourceNode | null = null;
   private localPitch: Tone.PitchShift | null = null;
   private localDry: GainNode | null = null;
@@ -44,7 +45,9 @@ class AudioEngine {
     this.stopLocalAudio();
     const ctx = this.initContext();
     await ctx.resume();
-    const audio = new Audio(URL.createObjectURL(file));
+    const objectUrl = URL.createObjectURL(file);
+    this.localObjectUrl = objectUrl;
+    const audio = new Audio(objectUrl);
     audio.crossOrigin = 'anonymous';
     audio.onended = () => onEnded?.();
     this.localAudio = audio;
@@ -60,7 +63,7 @@ class AudioEngine {
     const mix = ctx.createGain(); this.localDry.connect(mix); this.localWet.connect(mix);
     mix.connect(ctx.destination);
     this.localPitch = null;
-    audio.src = URL.createObjectURL(file);
+    audio.playbackRate = Math.pow(2, this.currentPitch / 12);
     await audio.play();
   }
 
@@ -70,6 +73,10 @@ class AudioEngine {
     this.localAudio.removeAttribute('src');
     this.localAudio.load();
     this.localAudio = null;
+    if (this.localObjectUrl) {
+      URL.revokeObjectURL(this.localObjectUrl);
+      this.localObjectUrl = null;
+    }
     this.localSource?.disconnect(); this.localSource = null;
     this.localPitch?.dispose(); this.localPitch = null;
     this.localDry = this.localWet = null;

@@ -61,6 +61,7 @@ export function useRoomSync(initialRoomId = 'KARA-8888') {
   const reconnectTimeoutRef = useRef<any>(null);
   const bcRef = useRef<BroadcastChannel | null>(null);
   const lastWsSyncRef = useRef<number>(0);
+  const lastSyncedPlayerRef = useRef<{ isPlaying?: boolean; volume?: number; isMuted?: boolean }>({});
 
   // BroadcastChannel for instant 0ms sync between tabs/windows on the same browser (e.g. Main Screen & Popout Monitor)
   useEffect(() => {
@@ -90,6 +91,8 @@ export function useRoomSync(initialRoomId = 'KARA-8888') {
           if (data.room) {
             setRoomState(data.room);
           }
+        } else if (data.type === 'LYRICS_UPDATE') {
+          setRoomState((prev) => ({ ...prev, currentLyrics: data.lyrics ?? null }));
         }
       };
 
@@ -213,16 +216,26 @@ export function useRoomSync(initialRoomId = 'KARA-8888') {
     // Immediate initial sync
     fetchRoomHttp();
 
-    // Periodic poll if socket not active or closed
+    // Periodic poll (10s in prod to conserve Vercel Blob quota, paused when tab is hidden)
+    const pollInterval = import.meta.env.PROD ? 10000 : 2000;
     const pollTimer = setInterval(() => {
+      if (document.hidden) return;
       if (import.meta.env.PROD || !socketRef.current || socketRef.current.readyState !== WebSocket.OPEN) {
         fetchRoomHttp();
       }
-    }, 2000);
+    }, pollInterval);
+
+    const handleVisibilityChange = () => {
+      if (!document.hidden) {
+        fetchRoomHttp();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
 
     return () => {
       isMounted = false;
       clearInterval(pollTimer);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
   }, [roomId]);
 
@@ -388,8 +401,19 @@ export function useRoomSync(initialRoomId = 'KARA-8888') {
           });
         } catch (e) {}
       }
-      // Send WebSocket sync periodically or immediately on state changes
-      if (now - lastWsSyncRef.current > (import.meta.env.PROD ? 15000 : 500)) {
+      // In PROD, avoid periodic Blob put() (Advanced Operations): only write when play/volume/mute actually changes
+      if (import.meta.env.PROD) {
+        const prev = lastSyncedPlayerRef.current;
+        const stateChanged =
+          prev.isPlaying !== isPlaying ||
+          (typeof volume === 'number' && prev.volume !== volume) ||
+          (typeof isMuted === 'boolean' && prev.isMuted !== isMuted);
+        if (stateChanged && now - lastWsSyncRef.current > 800) {
+          lastWsSyncRef.current = now;
+          lastSyncedPlayerRef.current = { isPlaying, volume, isMuted };
+          sendAction('PLAYER_SYNC', { isPlaying, currentTime, volume, isMuted, timestamp: now });
+        }
+      } else if (now - lastWsSyncRef.current > 500) {
         lastWsSyncRef.current = now;
         sendAction('PLAYER_SYNC', { isPlaying, currentTime, volume, isMuted, timestamp: now });
       }
@@ -409,9 +433,17 @@ export function useRoomSync(initialRoomId = 'KARA-8888') {
   );
 
   const updateLyrics = useCallback(
-    (lyrics: LyricsData | null) => {
+    (lyrics: LyricsData | null, persistToRoom = false) => {
       setRoomState((prev) => ({ ...prev, currentLyrics: lyrics }));
-      sendAction('UPDATE_LYRICS', { lyrics });
+      if (bcRef.current) {
+        try {
+          bcRef.current.postMessage({ type: 'LYRICS_UPDATE', lyrics });
+        } catch (e) {}
+      }
+      // Conserve Vercel Blob put() quota: only persist manual lyrics overrides in PROD
+      if (!import.meta.env.PROD || persistToRoom) {
+        sendAction('UPDATE_LYRICS', { lyrics });
+      }
     },
     [sendAction]
   );
