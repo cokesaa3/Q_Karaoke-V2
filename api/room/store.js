@@ -15,13 +15,15 @@ export async function updateRoom(roomId, mutate) {
   for (let attempt = 0; attempt < 3; attempt++) {
     const existing = await get(key(id), { access: 'private', useCache: false });
     const room = existing ? JSON.parse(await new Response(existing.stream).text()) : blank(id);
-    mutate(room);
+    const shouldWrite = mutate(room);
+    // Skip Blob put() (Advanced Operation) when the action caused no state change
+    if (shouldWrite === false) return room;
     try {
       await put(key(id), JSON.stringify(room), { access: 'private', contentType: 'application/json', addRandomSuffix: false, allowOverwrite: true });
       return room;
     } catch (error) {
       if (attempt === 2) throw error;
-      await new Promise(resolve => setTimeout(resolve, 75 * (2 ** attempt)));
+      await new Promise((resolve) => setTimeout(resolve, 75 * (2 ** attempt)));
     }
   }
   throw new Error('Could not update karaoke room');
