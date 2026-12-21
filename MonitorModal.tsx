@@ -35,25 +35,6 @@ export const MonitorModal: React.FC<MonitorModalProps> = ({
 
   const monitorUrl = `${defaultBaseUrl}?room=${encodeURIComponent(roomId)}&monitor=1`;
 
-  const handleOpenPopoutWindow = () => {
-    const width = 1280;
-    const height = 720;
-    const left = (window.screen.width - width) / 2;
-    const top = (window.screen.height - height) / 2;
-
-    const popup = window.open(
-      monitorUrl,
-      `KaraokeMonitor_${roomId}`,
-      `width=${width},height=${height},left=${left},top=${top},menubar=no,toolbar=no,location=no,status=no,resizable=yes,scrollbars=yes`
-    );
-
-    if (!popup || popup.closed || typeof popup.closed === 'undefined') {
-      // If blocked by browser popup blocker, open in new tab
-      window.open(monitorUrl, '_blank');
-    }
-    onClose();
-  };
-
   const handleCopyLink = () => {
     navigator.clipboard.writeText(monitorUrl);
     setCopied(true);
@@ -92,9 +73,12 @@ export const MonitorModal: React.FC<MonitorModalProps> = ({
 
         {/* Action Options */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {/* Option 1: Popout Window */}
-          <button
-            onClick={handleOpenPopoutWindow}
+          {/* Option 1: Popout Window (real link, so browsers never block it as a popup) */}
+          <a
+            href={monitorUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => onClose()}
             className="p-4 rounded-2xl bg-gradient-to-br from-indigo-600/90 to-rose-600/90 hover:from-indigo-500 hover:to-rose-500 border border-indigo-400/40 text-white flex flex-col items-start gap-2 shadow-lg shadow-indigo-600/20 active:scale-[0.98] transition-all text-left group"
           >
             <div className="w-9 h-9 rounded-xl bg-white/10 flex items-center justify-center group-hover:scale-110 transition-transform">
@@ -109,7 +93,7 @@ export const MonitorModal: React.FC<MonitorModalProps> = ({
                 เปิดหน้าต่าง Pop-out แล้วลากไปวางที่จอ TV หรือจอที่สองได้ทันที
               </p>
             </div>
-          </button>
+          </a>
 
           {/* Option 2: Switch Tab to Monitor */}
           <button
