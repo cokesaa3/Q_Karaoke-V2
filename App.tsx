@@ -184,7 +184,7 @@ export default function App() {
 
   const relayWarning = relayError ? (
     <div className="fixed bottom-0 inset-x-0 z-[60] bg-amber-500 text-slate-950 text-center text-sm font-bold p-2">
-      ส่งข้อมูลไปอุปกรณ์อื่นไม่สำเร็จ (อินเทอร์เน็ตมีปัญหา หรือโควตารีเลย์เต็ม)
+      ส่งข้อมูลไปอุปกรณ์อื่นไม่สำเร็จ (ตรวจอินเทอร์เน็ต หรือ Rules ของ Firebase)
     </div>
   ) : null;
 

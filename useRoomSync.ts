@@ -5,9 +5,8 @@ import { audioEngine } from './audioEngine';
 import {
   roomTopic,
   publishAction,
-  publishSnapshot,
-  requestSnapshot,
-  fetchRecentSnapshot,
+  publishState,
+  compactRoom,
   expandRoom,
   subscribe,
 } from './roomRelay';
@@ -234,7 +233,7 @@ export function useRoomSync() {
   const deviceIdRef = useRef<string>('dev-' + Math.random().toString(36).slice(2, 10));
   const roomRef = useRef<RoomState>(roomState);
   roomRef.current = roomState;
-  const lastSnapshotSentRef = useRef<number>(0);
+  const lastStateRef = useRef('');
   const isHostRef = useRef<boolean>(detectHost());
   const [relayError, setRelayError] = useState(false);
 
@@ -372,9 +371,6 @@ export function useRoomSync() {
 
   // Cross-device room relay (ntfy.sh pub/sub, no Vercel storage involved)
   useEffect(() => {
-    let isMounted = true;
-    let unsubscribe: () => void = () => {};
-
     // Load local room snapshot immediately when switching rooms
     setRoomState(loadSavedRoom(roomId));
 
@@ -402,79 +398,35 @@ export function useRoomSync() {
       });
     };
 
-    const pendingSnapshots = new Map<number, { n: number; parts: Map<number, string> }>();
-    const applySnapshotChunk = (msg: { i: number; n: number; d: string; t: number }) => {
-      if (isHostRef.current) return; // nobody may overwrite the main screen
-      if (!msg || typeof msg.t !== 'number' || typeof msg.n !== 'number') return;
-      const entry = pendingSnapshots.get(msg.t) || { n: msg.n, parts: new Map<number, string>() };
-      entry.parts.set(msg.i, msg.d);
-      pendingSnapshots.set(msg.t, entry);
-      if (pendingSnapshots.size > 16) {
-        const oldest = Array.from(pendingSnapshots.keys()).sort((a, b) => a - b)[0];
-        if (oldest !== msg.t) pendingSnapshots.delete(oldest);
-      }
-      if (entry.parts.size < entry.n) return;
-      let text = '';
-      for (let i = 0; i < entry.n; i++) text += entry.parts.get(i) || '';
-      pendingSnapshots.delete(msg.t);
-      try {
-        const parsed = JSON.parse(text);
-        const expanded = expandRoom(parsed.c, roomRef.current);
-        expanded.currentLyrics = roomRef.current.currentLyrics;
-        setRoomState(expanded);
-        saveRoomLocal(expanded);
-      } catch (e) {}
+    const applyState = (compact: any) => {
+      const expanded = expandRoom(compact, roomRef.current);
+      expanded.currentLyrics = roomRef.current.currentLyrics;
+      setRoomState(expanded);
+      saveRoomLocal(expanded);
     };
 
-    const sendSnapshot = async () => {
-      if (!isHostRef.current) return;
-      const now = Date.now();
-      if (now - lastSnapshotSentRef.current < 3000) return;
-      lastSnapshotSentRef.current = now;
-      setRelayError(!(await publishSnapshot(topic, roomRef.current)));
-    };
+    const unsubscribe = subscribe(topic, isHostRef.current, {
+      onAction: applyIncomingAction,
+      onState: applyState,
+      onStatus: setIsConnected,
+    });
 
-    let lastRequest = 0;
-    const askForState = () => {
-      if (isHostRef.current || Date.now() - lastRequest < 10000) return;
-      lastRequest = Date.now();
-      requestSnapshot(topic, deviceIdRef.current);
-    };
-
-    (async () => {
-      // Rebuild the room from a snapshot published in the last 15 minutes (if any)
-      const recent = await fetchRecentSnapshot(topic);
-      if (isMounted && !isHostRef.current && recent?.state) {
-        const expanded = expandRoom(recent.state, roomRef.current);
-        expanded.currentLyrics = roomRef.current.currentLyrics;
-        setRoomState(expanded);
-        saveRoomLocal(expanded);
-      }
-      if (!isMounted) return;
-      unsubscribe = subscribe(topic, {
-        onAction: applyIncomingAction,
-        onSnapshotChunk: applySnapshotChunk,
-        onRequest: (msg) => {
-          if (msg.s !== deviceIdRef.current) sendSnapshot();
-        },
-        onStatus: (ok) => {
-          setIsConnected(ok);
-          if (ok) askForState();
-        },
-      });
-    })();
-
-    const handleVisibilityChange = () => {
-      if (!document.hidden) askForState();
-    };
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-
-    return () => {
-      isMounted = false;
-      unsubscribe();
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-    };
+    return unsubscribe;
   }, [roomId]);
+
+  // The main screen publishes the room whenever something visible changes
+  useEffect(() => {
+    if (!isHostRef.current || roomState.roomId !== roomId) return;
+    const key = JSON.stringify({ ...compactRoom(roomState), currentTime: 0 });
+    if (key === lastStateRef.current) return;
+    const timer = setTimeout(async () => {
+      lastStateRef.current = key;
+      const ok = await publishState(roomTopic(roomId), roomState);
+      if (!ok) lastStateRef.current = '';
+      setRelayError(!ok);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [roomState, roomId]);
 
   useEffect(() => {
     connectSocket();

@@ -1,30 +1,16 @@
 import { RoomState, QueueItem, Song } from './types';
 
 /**
- * Cross-device room relay.
- *
- * Vercel Blob storage for this account is suspended (usage quota), so rooms are
- * synchronised through a free public pub/sub service (ntfy.sh) instead:
- *   - every queue / player change is published as one small message
- *   - a whole room state is published as numbered chunks when a device joins
- *   - devices listen with Server-Sent Events, so no polling and no quota cost
- * Nothing secret is sent: only song titles, queue order and playback flags.
+ * Cross-device room relay on Firebase Realtime Database (REST + streaming, no SDK).
+ *   rooms/<room>/events : commands from any device; the main screen deletes them once applied
+ *   rooms/<room>/state  : the room as the main screen sees it; remotes follow this
  */
 
-const BASE = 'https://ntfy.sh';
-// App salt keeps room topics from being trivially guessable.
-const SALT = 'qkaraoke-v2';
-
-export const RELAY_ENABLED = true;
+const DB = 'https://q-karaoke-default-rtdb.asia-southeast1.firebasedatabase.app';
 
 export function roomTopic(roomId: string): string {
-  return `${SALT}-${String(roomId || 'KARA-8888')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')}`;
+  return String(roomId || 'KARA-8888').toLowerCase().replace(/[^a-z0-9]+/g, '-');
 }
-
-const PREFIX = 'qk1:';
-const CHUNK_BYTES = 3200;
 
 function trimSong(song: Song | null | undefined): Song | null {
   if (!song || !song.id) return null;
@@ -89,25 +75,13 @@ export function expandRoom(compact: any, fallback: RoomState): RoomState {
   };
 }
 
-export type RelayMessage =
-  | { k: 'a'; a: string; p: any; s: string; t: number }
-  | { k: 's'; i: number; n: number; d: string; t: number }
-  | { k: 'q'; s: string; t: number };
+export type RelayAction = { a: string; p: any; s: string; t: number };
 
-let blockedUntil = 0;
+const roomUrl = (topic: string, path: string) => `${DB}/rooms/${topic}/${path}.json`;
 
-async function post(topic: string, payload: object): Promise<boolean> {
-  if (Date.now() < blockedUntil) return false;
+async function send(url: string, method: string, body?: object): Promise<boolean> {
   try {
-    const res = await fetch(`${BASE}/${topic}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain; charset=utf-8' },
-      body: PREFIX + JSON.stringify(payload),
-    });
-    if (res.status === 429) {
-      blockedUntil = Date.now() + 12000;
-      return false;
-    }
+    const res = await fetch(url, { method, body: body ? JSON.stringify(body) : undefined });
     return res.ok;
   } catch {
     return false;
@@ -115,137 +89,79 @@ async function post(topic: string, payload: object): Promise<boolean> {
 }
 
 export function publishAction(topic: string, action: string, payload: any, src: string) {
-  return post(topic, { k: 'a', a: action, p: payload, s: src, t: Date.now() });
+  const msg: RelayAction = { a: action, p: payload, s: src, t: Date.now() };
+  // Stored as text so Firebase doesn't drop null or empty values
+  return send(roomUrl(topic, 'events'), 'POST', { m: JSON.stringify(msg) });
 }
 
-export function requestSnapshot(topic: string, src: string) {
-  return post(topic, { k: 'q', s: src, t: Date.now() });
-}
-
-/** Split a room state into <=3.2KB messages so Thai text never overflows the limit. */
-export async function publishSnapshot(topic: string, room: RoomState, stamp = Date.now()) {
-  const text = JSON.stringify({ k: 's', t: stamp, c: compactRoom(room) });
-  const encoder = new TextEncoder();
-  const chunks: string[] = [];
-  let current = '';
-  let currentBytes = 0;
-  for (const char of text) {
-    const bytes = encoder.encode(char).length;
-    if (currentBytes + bytes > CHUNK_BYTES) {
-      chunks.push(current);
-      current = '';
-      currentBytes = 0;
-    }
-    current += char;
-    currentBytes += bytes;
-  }
-  if (current) chunks.push(current);
-  const total = chunks.length;
-  for (let i = 0; i < total; i++) {
-    const body = { k: 's', i, n: total, d: chunks[i], t: stamp };
-    const ok = await post(topic, body);
-    if (!ok) return false;
-  }
-  return true;
-}
-
-function parseLine(raw: string): RelayMessage | null {
-  if (!raw || !raw.startsWith(PREFIX)) return null;
-  try {
-    return JSON.parse(raw.slice(PREFIX.length)) as RelayMessage;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Read the last minutes of the topic so a freshly opened device can rebuild the
- * room before the live stream connects.
- */
-export async function fetchRecentSnapshot(topic: string): Promise<any | null> {
-  try {
-    const res = await fetch(`${BASE}/${topic}/json?poll=1&since=15m`);
-    if (!res.ok) return null;
-    const lines = (await res.text()).split('\n').filter(Boolean);
-    const chunksByStamp = new Map<number, { n: number; parts: Map<number, string> }>();
-    let latest: any = null;
-    for (const line of lines) {
-      let event: any;
-      try {
-        event = JSON.parse(line);
-      } catch {
-        continue;
-      }
-      if (event.event !== 'message') continue;
-      const msg = parseLine(event.message);
-      if (!msg || msg.k !== 's') continue;
-      const entry = chunksByStamp.get(msg.t) || { n: msg.n, parts: new Map<number, string>() };
-      entry.n = msg.n;
-      entry.parts.set(msg.i, msg.d);
-      chunksByStamp.set(msg.t, entry);
-    }
-    for (const [stamp, entry] of Array.from(chunksByStamp.entries()).sort((a, b) => a[0] - b[0])) {
-      if (entry.parts.size < entry.n) continue;
-      let text = '';
-      for (let i = 0; i < entry.n; i++) text += entry.parts.get(i) || '';
-      try {
-        latest = { stamp, state: JSON.parse(text).c };
-      } catch {}
-    }
-    return latest;
-  } catch {
-    return null;
-  }
+export function publishState(topic: string, room: RoomState) {
+  return send(roomUrl(topic, 'state'), 'PUT', { d: JSON.stringify(compactRoom(room)) });
 }
 
 export function subscribe(
   topic: string,
+  isHost: boolean,
   handlers: {
-    onAction: (msg: Extract<RelayMessage, { k: 'a' }>) => void;
-    onSnapshotChunk: (msg: Extract<RelayMessage, { k: 's' }>) => void;
-    onRequest: (msg: Extract<RelayMessage, { k: 'q' }>) => void;
+    onAction: (msg: RelayAction) => void;
+    onState: (compact: any) => void;
     onStatus?: (connected: boolean) => void;
   }
 ): () => void {
   if (typeof EventSource === 'undefined') return () => {};
-  let source: EventSource | null = new EventSource(`${BASE}/${topic}/sse`);
-  let retry: any = null;
-  let lastId = ''; // resume after this message on reconnect: nothing lost, nothing repeated
 
-  const attach = () => {
-    if (!source) return;
-    source.onopen = () => handlers.onStatus?.(true);
-    source.onerror = () => {
-      handlers.onStatus?.(false);
-      source?.close();
-      clearTimeout(retry);
-      retry = setTimeout(() => {
-        const since = lastId ? `?since=${lastId}` : '';
-        source = new EventSource(`${BASE}/${topic}/sse${since}`);
-        attach();
-      }, 4000);
-    };
-    source.onmessage = (event) => {
-      let outer: any;
+  // EventSource reconnects by itself; Firebase then resends what is currently stored
+  const listen = (url: string, onData: (path: string, data: any) => void) => {
+    const source = new EventSource(url);
+    const handle = (event: Event) => {
       try {
-        outer = JSON.parse(event.data);
-      } catch {
-        return;
-      }
-      if (outer.event !== 'message') return;
-      if (outer.id) lastId = outer.id;
-      const msg = parseLine(outer.message);
-      if (!msg) return;
-      if (msg.k === 'a') handlers.onAction(msg);
-      else if (msg.k === 's') handlers.onSnapshotChunk(msg);
-      else if (msg.k === 'q') handlers.onRequest(msg);
+        const { path, data } = JSON.parse((event as MessageEvent).data);
+        onData(path, data);
+      } catch {}
     };
+    source.addEventListener('put', handle);
+    source.addEventListener('patch', handle);
+    source.onopen = () => handlers.onStatus?.(true);
+    source.onerror = () => handlers.onStatus?.(false);
+    return source;
   };
 
-  attach();
-  return () => {
-    clearTimeout(retry);
-    source?.close();
-    source = null;
+  const seen = new Set<string>();
+  let first = true;
+
+  const handleEvent = (key: string, value: any, old: boolean) => {
+    if (!value?.m || seen.has(key)) return;
+    seen.add(key);
+    try {
+      const msg = JSON.parse(value.m) as RelayAction;
+      // Remotes get old history from `state`. The main screen still applies recent waiting commands.
+      if (!old || (isHost && Math.abs(Date.now() - msg.t) < 5 * 60 * 1000)) handlers.onAction(msg);
+    } catch {}
+    if (isHost) send(roomUrl(topic, `events/${key}`), 'DELETE');
   };
+
+  const sources = [
+    listen(`${roomUrl(topic, 'events')}?orderBy=%22%24key%22&limitToLast=50`, (path, data) => {
+      if (path === '/') {
+        Object.keys(data || {})
+          .sort()
+          .forEach((key) => handleEvent(key, data[key], first));
+        first = false;
+      } else {
+        handleEvent(path.slice(1), data, false);
+      }
+    }),
+  ];
+
+  if (!isHost) {
+    sources.push(
+      listen(roomUrl(topic, 'state'), (_path, data) => {
+        if (!data?.d) return;
+        try {
+          handlers.onState(JSON.parse(data.d));
+        } catch {}
+      })
+    );
+  }
+
+  return () => sources.forEach((source) => source.close());
 }
