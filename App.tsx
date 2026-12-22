@@ -38,6 +38,7 @@ export default function App() {
     setUser,
     roomState,
     isConnected,
+    relayError,
     addToQueue,
     removeFromQueue,
     reorderQueue,
@@ -181,6 +182,12 @@ export default function App() {
     playNow(newSong);
   };
 
+  const relayWarning = relayError ? (
+    <div className="fixed bottom-0 inset-x-0 z-[60] bg-amber-500 text-slate-950 text-center text-sm font-bold p-2">
+      ส่งข้อมูลไปอุปกรณ์อื่นไม่สำเร็จ (อินเทอร์เน็ตมีปัญหา หรือโควตารีเลย์เต็ม)
+    </div>
+  ) : null;
+
   // If user is in Separate Monitor Screen Mode
   if (isMonitorMode) {
     return (
@@ -206,6 +213,8 @@ export default function App() {
   // If user is in Phone Remote Mode
   if (isMobileRemoteMode) {
     return (
+      <>
+      {relayWarning}
       <MobileRemoteView
         roomId={roomId}
         user={user}
@@ -228,6 +237,7 @@ export default function App() {
         onSendReaction={sendReaction}
         onExitRemoteMode={() => setIsMobileRemoteMode(false)}
       />
+      </>
     );
   }
 
@@ -465,6 +475,8 @@ export default function App() {
           )}
         </div>
       </main>
+
+      {relayWarning}
 
       {/* Multi-Device QR & Room Code Sync Modal */}
       <MultiDeviceModal

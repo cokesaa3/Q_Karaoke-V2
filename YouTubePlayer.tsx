@@ -57,6 +57,11 @@ export const YouTubePlayer: React.FC<YouTubePlayerProps> = ({
   isMonitor = false,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
+  // The YouTube player is created once, so its events must read the latest callbacks
+  const playStateRef = useRef(onPlayStateChange);
+  const endedRef = useRef(onEnded);
+  playStateRef.current = onPlayStateChange;
+  endedRef.current = onEnded;
   const playerRef = useRef<any>(null);
   const timerRef = useRef<any>(null);
   const currentTimeRef = useRef<number>(0);
@@ -164,13 +169,13 @@ export const YouTubePlayer: React.FC<YouTubePlayerProps> = ({
             }
             const state = event.data;
             if (state === window.YT.PlayerState.PLAYING) {
-              onPlayStateChange(true);
+              playStateRef.current(true);
               setDuration(playerRef.current?.getDuration() || 0);
             } else if (state === window.YT.PlayerState.PAUSED) {
-              onPlayStateChange(false);
+              playStateRef.current(false);
             } else if (state === window.YT.PlayerState.ENDED) {
-              onPlayStateChange(false);
-              onEnded();
+              playStateRef.current(false);
+              endedRef.current();
             }
           },
           onError: (e: any) => {

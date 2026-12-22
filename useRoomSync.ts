@@ -67,6 +67,23 @@ function saveRoomLocal(room: RoomState) {
   } catch {}
 }
 
+// Only the main screen owns the room state. Remotes and monitors just follow it.
+function detectHost(): boolean {
+  const q = new URLSearchParams(window.location.search);
+  const flag = (k: string) => q.get(k) === '1' || q.get(k) === 'true';
+  return !flag('remote') && !flag('monitor') && window.innerWidth >= 768;
+}
+
+// A random room per main screen, so strangers using the app don't share one room.
+function ownRoomId(): string {
+  let id = localStorage.getItem('karaoke_own_room');
+  if (!id) {
+    id = 'KARA-' + Math.random().toString(36).slice(2, 8).toUpperCase();
+    localStorage.setItem('karaoke_own_room', id);
+  }
+  return id;
+}
+
 function applyRoomActionLocal(prev: RoomState, action: string, payload: any = {}): RoomState {
   const room: RoomState = {
     ...prev,
@@ -76,6 +93,12 @@ function applyRoomActionLocal(prev: RoomState, action: string, payload: any = {}
   switch (action) {
     case 'QUEUE_ADD': {
       if (!payload.song?.id) return prev;
+      if (
+        payload.queueId &&
+        [room.currentSong, ...room.queue, ...room.history].some((i) => i?.queueId === payload.queueId)
+      ) {
+        return prev;
+      }
       const item: QueueItem = {
         queueId: payload.queueId || `q-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         song: payload.song,
@@ -99,6 +122,7 @@ function applyRoomActionLocal(prev: RoomState, action: string, payload: any = {}
     }
     case 'PLAY_NOW': {
       if (!payload.song?.id) return prev;
+      if (payload.queueId && room.currentSong?.queueId === payload.queueId) return prev;
       if (room.currentSong) {
         room.history.unshift({ ...room.currentSong, status: 'completed' });
       }
@@ -133,6 +157,8 @@ function applyRoomActionLocal(prev: RoomState, action: string, payload: any = {}
       return room;
     }
     case 'NEXT_SONG': {
+      // Ignore a repeated or outdated "skip" for a song that is no longer playing
+      if (payload.fromQueueId && room.currentSong?.queueId !== payload.fromQueueId) return prev;
       if (room.currentSong) {
         room.history.unshift({ ...room.currentSong, status: 'completed' });
       }
@@ -179,10 +205,10 @@ function applyRoomActionLocal(prev: RoomState, action: string, payload: any = {}
   }
 }
 
-export function useRoomSync(initialRoomId = 'KARA-8888') {
+export function useRoomSync() {
   const [roomId, setRoomId] = useState<string>(() => {
     const urlParams = new URLSearchParams(window.location.search);
-    return urlParams.get('room')?.toUpperCase() || initialRoomId;
+    return urlParams.get('room')?.toUpperCase() || ownRoomId();
   });
 
   const [user, setUser] = useState<UserProfile>(() => {
@@ -209,6 +235,8 @@ export function useRoomSync(initialRoomId = 'KARA-8888') {
   const roomRef = useRef<RoomState>(roomState);
   roomRef.current = roomState;
   const lastSnapshotSentRef = useRef<number>(0);
+  const isHostRef = useRef<boolean>(detectHost());
+  const [relayError, setRelayError] = useState(false);
 
   // BroadcastChannel for instant 0ms sync between tabs/windows on the same browser (e.g. Main Screen & Popout Monitor)
   useEffect(() => {
@@ -361,7 +389,11 @@ export function useRoomSync(initialRoomId = 'KARA-8888') {
         const next = applyRoomActionLocal(prev, msg.a, msg.p || {});
         if (next === prev) return prev;
         saveRoomLocal(next);
-        if (bcRef.current && msg.a !== 'PLAYER_SYNC') {
+        // The main screen already knows this state: don't echo it back to the relay
+        if (msg.a === 'PLAY' || msg.a === 'PAUSE') {
+          lastSyncedPlayerRef.current.isPlaying = next.isPlaying;
+        }
+        if (isHostRef.current && bcRef.current && msg.a !== 'PLAYER_SYNC') {
           try {
             bcRef.current.postMessage({ type: 'ROOM_ACTION_NOTIFY', room: next });
           } catch (e) {}
@@ -372,6 +404,7 @@ export function useRoomSync(initialRoomId = 'KARA-8888') {
 
     const pendingSnapshots = new Map<number, { n: number; parts: Map<number, string> }>();
     const applySnapshotChunk = (msg: { i: number; n: number; d: string; t: number }) => {
+      if (isHostRef.current) return; // nobody may overwrite the main screen
       if (!msg || typeof msg.t !== 'number' || typeof msg.n !== 'number') return;
       const entry = pendingSnapshots.get(msg.t) || { n: msg.n, parts: new Map<number, string>() };
       entry.parts.set(msg.i, msg.d);
@@ -390,25 +423,28 @@ export function useRoomSync(initialRoomId = 'KARA-8888') {
         expanded.currentLyrics = roomRef.current.currentLyrics;
         setRoomState(expanded);
         saveRoomLocal(expanded);
-        if (bcRef.current) {
-          try {
-            bcRef.current.postMessage({ type: 'ROOM_ACTION_NOTIFY', room: expanded });
-          } catch (e) {}
-        }
       } catch (e) {}
     };
 
-    const sendSnapshot = (force = false) => {
+    const sendSnapshot = async () => {
+      if (!isHostRef.current) return;
       const now = Date.now();
-      if (!force && now - lastSnapshotSentRef.current < 1500) return;
+      if (now - lastSnapshotSentRef.current < 3000) return;
       lastSnapshotSentRef.current = now;
-      publishSnapshot(topic, roomRef.current);
+      setRelayError(!(await publishSnapshot(topic, roomRef.current)));
+    };
+
+    let lastRequest = 0;
+    const askForState = () => {
+      if (isHostRef.current || Date.now() - lastRequest < 10000) return;
+      lastRequest = Date.now();
+      requestSnapshot(topic, deviceIdRef.current);
     };
 
     (async () => {
       // Rebuild the room from a snapshot published in the last 15 minutes (if any)
       const recent = await fetchRecentSnapshot(topic);
-      if (isMounted && recent?.state) {
+      if (isMounted && !isHostRef.current && recent?.state) {
         const expanded = expandRoom(recent.state, roomRef.current);
         expanded.currentLyrics = roomRef.current.currentLyrics;
         setRoomState(expanded);
@@ -423,25 +459,19 @@ export function useRoomSync(initialRoomId = 'KARA-8888') {
         },
         onStatus: (ok) => {
           setIsConnected(ok);
-          if (ok) requestSnapshot(topic, deviceIdRef.current);
+          if (ok) askForState();
         },
       });
     })();
 
-    // Periodic snapshot so a phone joining later always finds the current room
-    const heartbeat = setInterval(() => {
-      if (!document.hidden) sendSnapshot(true);
-    }, 60000);
-
     const handleVisibilityChange = () => {
-      if (!document.hidden) requestSnapshot(topic, deviceIdRef.current);
+      if (!document.hidden) askForState();
     };
     document.addEventListener('visibilitychange', handleVisibilityChange);
 
     return () => {
       isMounted = false;
       unsubscribe();
-      clearInterval(heartbeat);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
   }, [roomId]);
@@ -486,7 +516,8 @@ export function useRoomSync(initialRoomId = 'KARA-8888') {
 
       if (Date.now() < remoteBlockedUntilRef.current) {
         // 2. Publish the action to the free cross-device relay (phones, TV browsers, etc.)
-        publishAction(roomTopic(roomId), action, payload, deviceIdRef.current);
+        const ok = await publishAction(roomTopic(roomId), action, payload, deviceIdRef.current);
+        setRelayError(!ok);
         return;
       }
 
@@ -563,7 +594,7 @@ export function useRoomSync(initialRoomId = 'KARA-8888') {
   );
 
   const nextSong = useCallback(() => {
-    sendAction('NEXT_SONG', {});
+    sendAction('NEXT_SONG', { fromQueueId: roomRef.current.currentSong?.queueId });
   }, [sendAction]);
 
   const replaySong = useCallback(() => {
@@ -571,7 +602,8 @@ export function useRoomSync(initialRoomId = 'KARA-8888') {
   }, [sendAction]);
 
   const togglePlay = useCallback(() => {
-    sendAction('TOGGLE_PLAY', {});
+    // Send the wanted result, so devices that are out of step can't flip it the wrong way
+    sendAction(roomRef.current.isPlaying ? 'PAUSE' : 'PLAY', {});
   }, [sendAction]);
 
   const setPlayState = useCallback(
@@ -719,6 +751,7 @@ export function useRoomSync(initialRoomId = 'KARA-8888') {
     setUser,
     roomState,
     isConnected,
+    relayError,
     addToQueue,
     removeFromQueue,
     reorderQueue,

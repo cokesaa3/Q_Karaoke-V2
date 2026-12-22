@@ -208,8 +208,9 @@ export function subscribe(
   }
 ): () => void {
   if (typeof EventSource === 'undefined') return () => {};
-  let source: EventSource | null = new EventSource(`${BASE}/${topic}/sse?since=30s`);
+  let source: EventSource | null = new EventSource(`${BASE}/${topic}/sse`);
   let retry: any = null;
+  let lastId = ''; // resume after this message on reconnect: nothing lost, nothing repeated
 
   const attach = () => {
     if (!source) return;
@@ -219,7 +220,8 @@ export function subscribe(
       source?.close();
       clearTimeout(retry);
       retry = setTimeout(() => {
-        source = new EventSource(`${BASE}/${topic}/sse`);
+        const since = lastId ? `?since=${lastId}` : '';
+        source = new EventSource(`${BASE}/${topic}/sse${since}`);
         attach();
       }, 4000);
     };
@@ -231,6 +233,7 @@ export function subscribe(
         return;
       }
       if (outer.event !== 'message') return;
+      if (outer.id) lastId = outer.id;
       const msg = parseLine(outer.message);
       if (!msg) return;
       if (msg.k === 'a') handlers.onAction(msg);
