@@ -49,6 +49,8 @@ export function compactRoom(room: RoomState) {
     volume: room.volume,
     isMuted: room.isMuted,
     members: room.members || [],
+    keyShift: room.keyShift || 0,
+    vocalCut: !!room.vocalCut,
   };
 }
 
@@ -63,6 +65,8 @@ export function expandRoom(compact: any, fallback: RoomState): RoomState {
   };
   return {
     ...fallback,
+    keyShift: compact.keyShift || 0,
+    vocalCut: !!compact.vocalCut,
     roomId: compact.roomId || fallback.roomId,
     currentSong: fix(compact.currentSong),
     queue: (compact.queue || []).map(fix).filter(Boolean) as QueueItem[],

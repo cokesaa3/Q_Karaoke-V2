@@ -28,6 +28,9 @@ import {
 } from 'lucide-react';
 
 interface MobileRemoteViewProps {
+  keyShift: number;
+  vocalCut: boolean;
+  onSetDsp: (keyShift: number, vocalCut: boolean) => void;
   roomId: string;
   user?: UserProfile;
   onUpdateUser?: (user: UserProfile) => void;
@@ -52,6 +55,9 @@ interface MobileRemoteViewProps {
 }
 
 export const MobileRemoteView: React.FC<MobileRemoteViewProps> = ({
+  keyShift,
+  vocalCut,
+  onSetDsp,
   roomId,
   user,
   onUpdateUser,
@@ -117,6 +123,7 @@ export const MobileRemoteView: React.FC<MobileRemoteViewProps> = ({
 
   // Manual Lyrics Search Modal State
   const [showSearchModal, setShowSearchModal] = useState(false);
+  const [presetQuery, setPresetQuery] = useState('');
   const [searchTitle, setSearchTitle] = useState('');
   const [searchArtist, setSearchArtist] = useState('');
 
@@ -373,6 +380,21 @@ export const MobileRemoteView: React.FC<MobileRemoteViewProps> = ({
                 </span>
               </div>
             </div>
+          </div>
+
+          <div className="flex flex-wrap gap-1.5 text-xs">
+            {[['คีย์ผู้ชาย', 'คาราโอเกะ คีย์ผู้ชาย'], ['คีย์ผู้หญิง', 'คาราโอเกะ คีย์ผู้หญิง'], ['ตัดเสียงร้อง', 'คาราโอเกะ']].map(([label, words]) => (
+              <button key={label} className="px-2.5 py-1.5 rounded-xl bg-slate-800 text-slate-200"
+                onClick={() => { setPresetQuery(`${currentSong.song.title} ${words}`); setActiveTab('search'); }}>
+                ค้นหา{label}
+              </button>
+            ))}
+          </div>
+          <div className="flex items-center gap-1.5 text-xs text-slate-300">
+            <span>ไฟล์บนจอคอม: คีย์ {keyShift > 0 ? '+' : ''}{keyShift}</span>
+            <button className="px-3 py-1 rounded bg-slate-800" onClick={() => onSetDsp(keyShift - 1, vocalCut)}>−</button>
+            <button className="px-3 py-1 rounded bg-slate-800" onClick={() => onSetDsp(keyShift + 1, vocalCut)}>+</button>
+            <button className="px-2 py-1 rounded bg-slate-800" onClick={() => onSetDsp(keyShift, !vocalCut)}>ตัดร้อง: {vocalCut ? 'เปิด' : 'ปิด'}</button>
           </div>
 
           {/* Quick TV playback controls & Lyrics Button */}
@@ -692,6 +714,7 @@ export const MobileRemoteView: React.FC<MobileRemoteViewProps> = ({
       {activeTab === 'search' && (
         <div className="space-y-3">
           <SongSearchAndPaste
+            presetQuery={presetQuery}
             onAddToQueue={onAddToQueue}
             onPlayNow={onPlayNow}
             onAddToPlaylist={onAddToPlaylist}

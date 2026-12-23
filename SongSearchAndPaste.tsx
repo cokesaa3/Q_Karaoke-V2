@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Song, Playlist } from './types';
 import { POPULAR_KARAOKE_HITS, GENRE_PRESETS } from './defaultCatalog';
 import {
@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 
 interface SongSearchAndPasteProps {
+  presetQuery?: string;
   onAddToQueue: (song: Song, priority?: boolean) => void;
   onPlayNow: (song: Song) => void;
   onAddToPlaylist: (playlistId: string, song: Song) => void;
@@ -29,6 +30,7 @@ export const SongSearchAndPaste: React.FC<SongSearchAndPasteProps> = ({
   onPlayNow,
   onAddToPlaylist,
   playlists,
+  presetQuery,
 }) => {
   const [query, setQuery] = useState('');
   const [isSearching, setIsSearching] = useState(false);
@@ -40,6 +42,13 @@ export const SongSearchAndPaste: React.FC<SongSearchAndPasteProps> = ({
 
   const mediaRecorderRef = useRef<any>(null);
   const audioChunksRef = useRef<Blob[]>([]);
+
+  useEffect(() => {
+    if (presetQuery) {
+      setQuery(presetQuery);
+      handleSearch(presetQuery);
+    }
+  }, [presetQuery]);
 
   // Search function
   const handleSearch = async (searchQuery: string) => {

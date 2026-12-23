@@ -155,6 +155,11 @@ function applyRoomActionLocal(prev: RoomState, action: string, payload: any = {}
       room.queue.splice(destinationIndex, 0, moved);
       return room;
     }
+    case 'DSP':
+      room.keyShift = Math.max(-12, Math.min(12, Number(payload.keyShift) || 0));
+      room.vocalCut = !!payload.vocalCut;
+      break;
+
     case 'NEXT_SONG': {
       // Ignore a repeated or outdated "skip" for a song that is no longer playing
       if (payload.fromQueueId && room.currentSong?.queueId !== payload.fromQueueId) return prev;
@@ -400,7 +405,10 @@ export function useRoomSync() {
 
     const applyState = (compact: any) => {
       const expanded = expandRoom(compact, roomRef.current);
-      expanded.currentLyrics = roomRef.current.currentLyrics;
+      expanded.currentLyrics =
+        expanded.currentSong?.song.id === roomRef.current.currentSong?.song.id
+          ? roomRef.current.currentLyrics
+          : null;
       setRoomState(expanded);
       saveRoomLocal(expanded);
     };
@@ -704,6 +712,7 @@ export function useRoomSync() {
     roomState,
     isConnected,
     relayError,
+    setDsp: (keyShift: number, vocalCut: boolean) => sendAction('DSP', { keyShift, vocalCut }),
     addToQueue,
     removeFromQueue,
     reorderQueue,

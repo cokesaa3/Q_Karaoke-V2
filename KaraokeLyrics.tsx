@@ -1,3 +1,4 @@
+import { SyncedLines, parseLrc, loadOwnLyrics, saveOwnLyrics } from './lyricsTools';
 import React, { useState, useEffect, useRef } from 'react';
 import { Song, LyricsData } from '../types';
 import {
@@ -67,6 +68,13 @@ export const KaraokeLyrics: React.FC<KaraokeLyricsProps> = ({
   const fetchLyrics = async (customT?: string, customA?: string, refresh: boolean = false, isManual: boolean = false) => {
     if (!song && !customT) {
       setLyricsData(null);
+      return;
+    }
+
+    const own = !customT && !refresh ? loadOwnLyrics(song?.id) : null;
+    if (own) {
+      setLyricsData(own);
+      onLyricsLoaded?.(own, true);
       return;
     }
 
@@ -284,6 +292,9 @@ export const KaraokeLyrics: React.FC<KaraokeLyricsProps> = ({
     : lyricsData?.plainText
     ? lyricsData.plainText.split(/\n\s*\n/).filter((p) => p.trim())
     : [];
+
+  const timed = parseLrc((lyricsData as any)?.synced);
+  const [pasteText, setPasteText] = useState<string | null>(null);
 
   return (
     <div className="h-full flex flex-col rounded-3xl bg-slate-900/90 border border-slate-800/80 shadow-2xl overflow-hidden backdrop-blur-xl">
@@ -516,6 +527,27 @@ export const KaraokeLyrics: React.FC<KaraokeLyricsProps> = ({
         </div>
       </div>
 
+      {song && (
+        <div className="px-3 py-2 flex gap-2 text-xs text-slate-200">
+          <button className="px-2 py-1 rounded bg-slate-800" onClick={() => setPasteText(pasteText === null ? '' : null)}>วางเนื้อเพลงเอง</button>
+          <a className="px-2 py-1 rounded bg-slate-800" target="_blank" rel="noreferrer"
+            href={`https://www.google.com/search?q=${encodeURIComponent('เนื้อเพลง ' + song.title + ' ' + (song.artist || ''))}`}>ค้นใน Google</a>
+        </div>
+      )}
+      {song && pasteText !== null && (
+        <div className="px-3 pb-2 space-y-1">
+          <textarea className="w-full h-32 rounded bg-slate-950 border border-slate-700 p-2 text-sm text-white"
+            value={pasteText} onChange={(e) => setPasteText(e.target.value)} />
+          <button className="px-3 py-1 rounded bg-emerald-600 text-white text-xs" onClick={() => {
+            if (!pasteText.trim()) return;
+            const data: any = saveOwnLyrics(song.id, song.title, pasteText);
+            setLyricsData(data);
+            onLyricsLoaded?.(data, true);
+            setPasteText(null);
+          }}>บันทึก</button>
+        </div>
+      )}
+
       {/* Main Content Area: Complete Readable Lyrics with Dedicated Scrollbar */}
       <div className="flex-1 min-h-0 relative flex flex-col">
         <div
@@ -555,6 +587,8 @@ export const KaraokeLyrics: React.FC<KaraokeLyricsProps> = ({
                 <span>ระบุชื่อเพลงเพื่อดึงเนื้อร้อง</span>
               </button>
             </div>
+          ) : timed.length > 0 ? (
+            <SyncedLines key={song.id} lines={timed} currentTime={currentTime} />
           ) : (
             <div className="max-w-2xl mx-auto space-y-8 pb-16">
               {/* Song Title Banner */}

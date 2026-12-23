@@ -67,6 +67,8 @@ export interface RoomMember {
 }
 
 export interface RoomState {
+  keyShift?: number;
+  vocalCut?: boolean;
   roomId: string;
   currentSong: QueueItem | null;
   queue: QueueItem[];

@@ -39,6 +39,7 @@ export default function App() {
     roomState,
     isConnected,
     relayError,
+    setDsp,
     addToQueue,
     removeFromQueue,
     reorderQueue,
@@ -182,6 +183,12 @@ export default function App() {
     playNow(newSong);
   };
 
+  // Key / vocal-cut chosen on a phone (applies to audio files opened on this screen)
+  useEffect(() => {
+    if (roomState.keyShift === undefined) return;
+    setDspSettings((s) => ({ ...s, pitchShift: roomState.keyShift!, vocalCutMode: !!roomState.vocalCut }));
+  }, [roomState.keyShift, roomState.vocalCut]);
+
   const relayWarning = relayError ? (
     <div className="fixed bottom-0 inset-x-0 z-[60] bg-amber-500 text-slate-950 text-center text-sm font-bold p-2">
       ส่งข้อมูลไปอุปกรณ์อื่นไม่สำเร็จ (ตรวจอินเทอร์เน็ต หรือ Rules ของ Firebase)
@@ -216,6 +223,9 @@ export default function App() {
       <>
       {relayWarning}
       <MobileRemoteView
+        keyShift={roomState.keyShift || 0}
+        vocalCut={!!roomState.vocalCut}
+        onSetDsp={setDsp}
         roomId={roomId}
         user={user}
         onUpdateUser={setUser}

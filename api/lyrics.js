@@ -151,6 +151,8 @@ export default async function handler(req, res) {
           .replace(/\(Official.*?\)/gi, '')
           .replace(/\[Official.*?\]/gi, '')
           .replace(/\(ดนตรีคาราโอเกะ\)/gi, '')
+          .split('|')[0]
+          .replace(/คีย์\s*(ผู้ชาย|ผู้หญิง|ชาย|หญิง|ต่ำ|สูง)|ตัดเสียงร้อง|ต้นฉบับ|เพลงเต็ม|\p{Extended_Pictographic}/gu, '')
           .replace(/MV|Karaoke|คาราโอเกะ|ดนตรีเปล่า|Backing Track|Instrumental|เนื้อเพลง|Lyrics|4K|HD/gi, '')
           .trim();
 
@@ -181,7 +183,7 @@ export default async function handler(req, res) {
           const data = await lrcRes.json();
           if (Array.isArray(data)) {
             for (const item of data) {
-              const raw = item.plainLyrics || item.syncedLyrics;
+              const raw = item.syncedLyrics || item.plainLyrics;
               if (raw && raw.trim().length > 30) {
                 const candTitle = item.trackName || cleanTitle;
                 const candArtist = item.artistName || '';
@@ -192,7 +194,8 @@ export default async function handler(req, res) {
                     artist: candArtist,
                     rawLyrics: raw,
                     sourceWebsite: 'lrclib',
-                    score,
+                    synced: item.syncedLyrics || '',
+                    score: score + (item.syncedLyrics ? 5 : 0),
                   });
                 }
               }
@@ -247,6 +250,7 @@ export default async function handler(req, res) {
             .filter((l) => l.trim())
             .map((text, idx) => ({ time: idx, text: text.trim() })),
           source: best.sourceWebsite,
+          synced: best.synced || '',
         });
       }
     }
