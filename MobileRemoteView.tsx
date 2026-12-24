@@ -383,7 +383,7 @@ export const MobileRemoteView: React.FC<MobileRemoteViewProps> = ({
           </div>
 
           <div className="flex flex-wrap gap-1.5 text-xs">
-            {[['คีย์ผู้ชาย', 'คาราโอเกะ คีย์ผู้ชาย'], ['คีย์ผู้หญิง', 'คาราโอเกะ คีย์ผู้หญิง'], ['ตัดเสียงร้อง', 'คาราโอเกะ']].map(([label, words]) => (
+            {[['คีย์ผู้ชาย', 'คาราโอเกะ คีย์ผู้ชาย'], ['คีย์ผู้หญิง', 'คาราโอเกะ คีย์ผู้หญิง']].map(([label, words]) => (
               <button key={label} className="px-2.5 py-1.5 rounded-xl bg-slate-800 text-slate-200"
                 onClick={() => { setPresetQuery(`${currentSong.song.title} ${words}`); setActiveTab('search'); }}>
                 ค้นหา{label}

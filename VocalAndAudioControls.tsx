@@ -57,80 +57,15 @@ export const VocalAndAudioControls: React.FC<VocalAndAudioControlsProps> = ({
     setTimeout(() => setVocalStatusNotice(null), 8000);
   };
 
-  // Toggle Vocal Cut / Karaoke Mode
-  const handleToggleVocalCut = async () => {
-    if (localPlaying) {
-      const nextMode = !dspSettings.vocalCutMode;
-      audioEngine.setVocalCut(nextMode);
-      onUpdateDspSettings((s) => ({ ...s, vocalCutMode: nextMode }));
-      setVocalStatusNotice(nextMode ? 'เปิดลดเสียงร้องสำหรับไฟล์ในเครื่องแล้ว' : 'ปิดโหมดคาราโอเกะสำหรับไฟล์ในเครื่องแล้ว');
-      setTimeout(() => setVocalStatusNotice(null), 4000);
-      return;
-    }
-    if (!currentSong) return;
-
-    // 1. If audio DSP is already hooked, toggle Mid-Side filter directly
-    if (audioEngine.isVideoAudioActive()) {
-      const nextMode = !dspSettings.vocalCutMode;
-      audioEngine.setVocalCut(nextMode);
-      onUpdateDspSettings((s) => ({ ...s, vocalCutMode: nextMode }));
-      setVocalStatusNotice(
-        nextMode
-          ? '✂️ เปิดโหมดตัดเสียงร้อง AI บนคลิปนี้เรียบร้อย (Mid-Side Filter)'
-          : '🔊 ปิดโหมดตัดเสียงร้อง: กลับสู่เสียงร้องปกติ'
-      );
-      setTimeout(() => setVocalStatusNotice(null), 4000);
-      return;
-    }
-
-    // 2. If already swapped to a karaoke track and user clicks again, switch back to original MV
-    if (currentSong.isKaraokeVersion && originalSongRef.current && onSwapSong) {
-      const orig = originalSongRef.current;
-      originalSongRef.current = null;
-      onSwapSong(orig);
-      onUpdateDspSettings((s) => ({ ...s, vocalCutMode: false }));
-      setVocalStatusNotice('🔊 สลับกลับเป็นเวอร์ชัน Official MV ต้นฉบับแล้ว');
-      setTimeout(() => setVocalStatusNotice(null), 4000);
-      return;
-    }
-
-    // 3. Search and seamlessly switch to official backing track / karaoke instrumental version
-    setIsSearchingBackingTrack(true);
-    setVocalStatusNotice('🔍 กำลังค้นหาเวอร์ชันดนตรีคาราโอเกะ (Backing Track)...');
-
-    try {
-      const queryParams = new URLSearchParams({
-        title: currentSong.title,
-        artist: currentSong.artist || '',
-        id: currentSong.id,
-      });
-      const res = await fetch(`/api/karaoke-track?${queryParams.toString()}`);
-      if (res.ok) {
-        const data = await res.json();
-        if (data.success && data.karaokeSong && onSwapSong) {
-          originalSongRef.current = currentSong;
-          onSwapSong(data.karaokeSong);
-          onUpdateDspSettings((s) => ({ ...s, vocalCutMode: true }));
-          setVocalStatusNotice(`🎵 สลับเป็นดนตรีคาราโอเกะล้วน: "${data.karaokeSong.title}"`);
-          setIsSearchingBackingTrack(false);
-          setTimeout(() => setVocalStatusNotice(null), 5000);
-          return;
-        }
-      }
-    } catch (e) {
-      console.warn('Backing track search error:', e);
-    }
-
-    setIsSearchingBackingTrack(false);
-    // Fallback: toggle filter flag without error
-    const nextMode = !dspSettings.vocalCutMode;
-    onUpdateDspSettings((s) => ({ ...s, vocalCutMode: nextMode }));
-    setVocalStatusNotice(
-      nextMode
-        ? '🎵 เปิดโหมดคาราโอเกะ: ลดเสียงร้องนำเรียบร้อย'
-        : '🔊 ปิดโหมดตัดเสียงร้อง: คืนเสียงร้องปกติ'
-    );
-    setTimeout(() => setVocalStatusNotice(null), 4000);
+  // Vocal cut works on the clip that is playing now: no switching to another video
+  const handleToggleVocalCut = () => {
+    const next = !dspSettings.vocalCutMode;
+    audioEngine.setVocalCut(next);
+    onUpdateDspSettings((s) => ({ ...s, vocalCutMode: next }));
+    setVocalStatusNotice(next
+      ? 'สั่งตัดเสียงร้องแล้ว (เพลง YouTube ต้องกด “เริ่มปรับเสียง” ในส่วนเสริม Chrome)'
+      : 'คืนเสียงร้องปกติแล้ว');
+    setTimeout(() => setVocalStatusNotice(null), 6000);
   };
 
   return (
