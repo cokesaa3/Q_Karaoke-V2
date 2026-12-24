@@ -52,29 +52,10 @@ export const VocalAndAudioControls: React.FC<VocalAndAudioControlsProps> = ({
   }, []);
 
   // Connect live video audio stream into Web Audio DSP
-  const handleConnectAudio = async () => {
-    setIsConnectingAudio(true);
-    setVocalStatusNotice('กำลังเชื่อมต่อสัญญาณเสียงคลิป...');
-
-    try {
-      const res = await audioEngine.captureVideoAudio();
-      setIsConnectingAudio(false);
-
-      if (res.success) {
-        setIsAudioHooked(true);
-        audioEngine.setPitchShift(dspSettings.pitchShift);
-        audioEngine.setVocalCut(dspSettings.vocalCutMode);
-        setVocalStatusNotice('🟢 เชื่อมต่อสัญญาณเสียงคลิปสำเร็จ!');
-      } else {
-        setVocalStatusNotice(res.message);
-      }
-    } catch (e: any) {
-      setIsConnectingAudio(false);
-      setVocalStatusNotice('💡 แนะนำเปิดผ่านปุ่ม "จอฉายแยก (Extend Screen)" เพื่อเปิดแท็บเต็มจอ');
-    }
-    setTimeout(() => setVocalStatusNotice(null), 5000);
+  const handleConnectAudio = () => {
+    setVocalStatusNotice('กดไอคอน “ปรับคีย์คาราโอเกะ” บนแถบ Chrome แล้วกด “เริ่มปรับเสียง” (ต้องติดตั้งส่วนเสริมก่อน)');
+    setTimeout(() => setVocalStatusNotice(null), 8000);
   };
-
 
   // Toggle Vocal Cut / Karaoke Mode
   const handleToggleVocalCut = async () => {
@@ -155,17 +136,6 @@ export const VocalAndAudioControls: React.FC<VocalAndAudioControlsProps> = ({
   return (
     <div className="bg-slate-900/90 rounded-2xl border border-slate-800 p-4 sm:p-5 shadow-xl space-y-4">
       <div className="p-3 rounded-xl bg-slate-800/50 border border-slate-700/60 space-y-3">
-        <div className="flex items-center justify-between">
-          <span className="text-xs text-slate-200 flex items-center gap-2"><Music2 className="w-4 h-4 text-rose-400" /> เล่นไฟล์เพลงจากเครื่อง</span>
-          <input ref={localFileRef} type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac" className="hidden" onChange={async (e) => {
-            const file = e.target.files?.[0]; if (!file) return;
-            try { await audioEngine.loadLocalAudio(file, () => setLocalPlaying(false)); setLocalFileName(file.name); setLocalPlaying(true); audioEngine.setPitchShift(dspSettings.pitchShift); audioEngine.setVocalCut(dspSettings.vocalCutMode); }
-            catch { setVocalStatusNotice('เล่นไฟล์นี้ไม่ได้ กรุณาลอง MP3, WAV หรือ M4A'); }
-            e.target.value = '';
-          }} />
-          <button onClick={() => localFileRef.current?.click()} className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs">เลือกไฟล์เสียง</button>
-        </div>
-        {localFileName && <div className="flex items-center justify-between text-xs text-slate-400"><span className="truncate mr-2">{localFileName}</span><button onClick={() => { audioEngine.stopLocalAudio(); setLocalPlaying(false); setLocalFileName(''); }} className="text-slate-300 hover:text-white">หยุด</button></div>}
         <div className="flex items-center justify-between text-xs">
           <span className="text-slate-300">คีย์เพลง <b className="text-white">{dspSettings.pitchShift > 0 ? '+' : ''}{dspSettings.pitchShift}</b> semitone</span>
           <div className="flex gap-2">
@@ -173,10 +143,6 @@ export const VocalAndAudioControls: React.FC<VocalAndAudioControlsProps> = ({
               const next = Math.max(-12, dspSettings.pitchShift - 1);
               audioEngine.setPitchShift(next);
               onUpdateDspSettings(s => ({ ...s, pitchShift: next }));
-              if (!localPlaying && !isAudioHooked) {
-                setVocalStatusNotice('เพลง YouTube ต้องกด "เชื่อมต่อเสียงคลิปสด" หรือเลือกไฟล์เพลงในเครื่อง เพื่อให้คีย์เปลี่ยนจริง');
-                setTimeout(() => setVocalStatusNotice(null), 5000);
-              }
             }} className="p-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-white"><Minus className="w-4 h-4" /></button>
             <button onClick={() => {
               audioEngine.setPitchShift(0);
@@ -186,20 +152,10 @@ export const VocalAndAudioControls: React.FC<VocalAndAudioControlsProps> = ({
               const next = Math.min(12, dspSettings.pitchShift + 1);
               audioEngine.setPitchShift(next);
               onUpdateDspSettings(s => ({ ...s, pitchShift: next }));
-              if (!localPlaying && !isAudioHooked) {
-                setVocalStatusNotice('เพลง YouTube ต้องกด "เชื่อมต่อเสียงคลิปสด" หรือเลือกไฟล์เพลงในเครื่อง เพื่อให้คีย์เปลี่ยนจริง');
-                setTimeout(() => setVocalStatusNotice(null), 5000);
-              }
             }} className="p-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-white"><Plus className="w-4 h-4" /></button>
           </div>
         </div>
-        {localPlaying ? (
-          <p className="text-[11px] text-emerald-300">กำลังเล่นไฟล์ในเครื่อง • ปรับคีย์และลดเสียงร้องใช้งานได้จริง</p>
-        ) : isAudioHooked ? (
-          <p className="text-[11px] text-emerald-300">เชื่อมต่อเสียงคลิปสดแล้ว • ปรับคีย์และตัดเสียงร้องทำงานผ่าน DSP จริง</p>
-        ) : (
-          <p className="text-[11px] text-amber-300/90">หากเล่นจาก YouTube ให้กด &ldquo;เชื่อมต่อเสียงคลิปสด&rdquo; ด้านล่าง หรือเลือกไฟล์เพลงในเครื่องเพื่อให้ปรับคีย์ได้จริง</p>
-        )}
+        <p className="text-[11px] text-amber-300/90">เพลง YouTube: ต้องเปิดส่วนเสริม Chrome “ปรับคีย์คาราโอเกะ” แล้วคีย์จึงจะเปลี่ยน</p>
       </div>
       {/* Title & Live Status Indicator */}
       <div className="flex items-center justify-between">
@@ -218,7 +174,7 @@ export const VocalAndAudioControls: React.FC<VocalAndAudioControlsProps> = ({
           title={isAudioHooked ? 'คลิปเสียงเชื่อมต่อกับ DSP เรียบร้อย' : 'คลิกเพื่อเชื่อมต่อเสียงวิดีโอเข้า DSP'}
         >
           <Zap className={`w-3 h-3 ${isAudioHooked ? 'text-emerald-400' : 'text-rose-400'}`} />
-          <span>{isAudioHooked ? 'DSP เชื่อมต่อสด' : 'เชื่อมต่อเสียงคลิปสด'}</span>
+          <span>{isAudioHooked ? 'DSP เชื่อมต่อสด' : 'เริ่มปรับเสียง'}</span>
         </button>
       </div>
 

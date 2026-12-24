@@ -189,6 +189,12 @@ export default function App() {
     setDspSettings((s) => ({ ...s, pitchShift: roomState.keyShift!, vocalCutMode: !!roomState.vocalCut }));
   }, [roomState.keyShift, roomState.vocalCut]);
 
+  // The Chrome extension reads the chosen key from here
+  useEffect(() => {
+    document.documentElement.dataset.karaokeKey = String(dspSettings.pitchShift);
+    document.documentElement.dataset.karaokeVocal = dspSettings.vocalCutMode ? '1' : '0';
+  }, [dspSettings.pitchShift, dspSettings.vocalCutMode]);
+
   const relayWarning = relayError ? (
     <div className="fixed bottom-0 inset-x-0 z-[60] bg-amber-500 text-slate-950 text-center text-sm font-bold p-2">
       ส่งข้อมูลไปอุปกรณ์อื่นไม่สำเร็จ (ตรวจอินเทอร์เน็ต หรือ Rules ของ Firebase)

@@ -391,7 +391,7 @@ export const MobileRemoteView: React.FC<MobileRemoteViewProps> = ({
             ))}
           </div>
           <div className="flex items-center gap-1.5 text-xs text-slate-300">
-            <span>ไฟล์บนจอคอม: คีย์ {keyShift > 0 ? '+' : ''}{keyShift}</span>
+            <span>คีย์ {keyShift > 0 ? '+' : ''}{keyShift}</span>
             <button className="px-3 py-1 rounded bg-slate-800" onClick={() => onSetDsp(keyShift - 1, vocalCut)}>−</button>
             <button className="px-3 py-1 rounded bg-slate-800" onClick={() => onSetDsp(keyShift + 1, vocalCut)}>+</button>
             <button className="px-2 py-1 rounded bg-slate-800" onClick={() => onSetDsp(keyShift, !vocalCut)}>ตัดร้อง: {vocalCut ? 'เปิด' : 'ปิด'}</button>
