@@ -1,3 +1,4 @@
+import { PartyTools } from './PartyTools';
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
@@ -195,6 +196,8 @@ export default function App() {
     document.documentElement.dataset.karaokeVocal = dspSettings.vocalCutMode ? '1' : '0';
   }, [dspSettings.pitchShift, dspSettings.vocalCutMode]);
 
+  const [showLibrary, setShowLibrary] = useState(true);
+
   const relayWarning = relayError ? (
     <div className="fixed bottom-0 inset-x-0 z-[60] bg-amber-500 text-slate-950 text-center text-sm font-bold p-2">
       ส่งข้อมูลไปอุปกรณ์อื่นไม่สำเร็จ (ตรวจอินเทอร์เน็ต หรือ Rules ของ Firebase)
@@ -339,6 +342,14 @@ export default function App() {
         </div>
       </header>
 
+      <PartyTools
+        sung={roomState.history.length}
+        waiting={roomState.queue.length}
+        showLibrary={showLibrary}
+        onToggleLibrary={() => setShowLibrary((v) => !v)}
+        onOpenFile={() => { if (roomState.isPlaying) togglePlay(); }}
+      />
+
       {/* Floating Party Reaction Notification Banner */}
       {roomState.reaction && Date.now() - roomState.reaction.timestamp < 3500 && (
         <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-slate-900/95 border border-amber-500/60 shadow-2xl shadow-amber-500/20 text-white text-xs font-bold flex items-center gap-2 animate-bounce">
@@ -401,6 +412,7 @@ export default function App() {
           </div>
         </div>
 
+        <div className={showLibrary ? 'contents' : 'hidden'}>
         {/* Bottom Section: Search, Queue Booking, and Personal Playlists */}
         <div className="space-y-4">
           {/* Tab Navigation for Bottom Module */}
@@ -489,6 +501,7 @@ export default function App() {
               onPlayNow={playNow}
             />
           )}
+        </div>
         </div>
       </main>
 

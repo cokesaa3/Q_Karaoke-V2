@@ -158,7 +158,7 @@ function applyRoomActionLocal(prev: RoomState, action: string, payload: any = {}
     case 'DSP':
       room.keyShift = Math.max(-12, Math.min(12, Number(payload.keyShift) || 0));
       room.vocalCut = !!payload.vocalCut;
-      break;
+      return room;
 
     case 'NEXT_SONG': {
       // Ignore a repeated or outdated "skip" for a song that is no longer playing
