@@ -41,6 +41,7 @@ export default function App() {
     isConnected,
     relayError,
     setDsp,
+    playAuto,
     addToQueue,
     removeFromQueue,
     reorderQueue,
@@ -198,6 +199,27 @@ export default function App() {
 
   const [showLibrary, setShowLibrary] = useState(true);
 
+  // Nothing queued: keep normal YouTube music playing on the main screen
+  const [autoFill, setAutoFill] = useState(() => localStorage.getItem('karaoke_autofill') !== 'off');
+  const current = roomState.currentSong;
+  useEffect(() => {
+    localStorage.setItem('karaoke_autofill', autoFill ? 'on' : 'off');
+    if (isMonitorMode || isMobileRemoteMode || window.innerWidth < 768) return;
+    // A requested song goes ahead of the automatic one
+    if (current?.requestedBy.id === 'auto' && roomState.queue.length > 0) { nextSong(); return; }
+    if (!autoFill || current || roomState.queue.length > 0) return;
+    let stale = false;
+    const timer = setTimeout(async () => {
+      try {
+        const data = await (await fetch(`/api/youtube/search?normal=1&q=${encodeURIComponent('เพลงไทยฮิต')}`)).json();
+        const played = new Set(roomState.history.map((h) => h.song.id));
+        const fresh = (data.results || []).filter((s: any) => !played.has(s.id));
+        if (!stale && fresh.length) playAuto(fresh[Math.floor(Math.random() * fresh.length)]);
+      } catch {}
+    }, 3000);
+    return () => { stale = true; clearTimeout(timer); };
+  }, [autoFill, current?.queueId, roomState.queue.length, isMonitorMode, isMobileRemoteMode]);
+
   const relayWarning = relayError ? (
     <div className="fixed bottom-0 inset-x-0 z-[60] bg-amber-500 text-slate-950 text-center text-sm font-bold p-2">
       ส่งข้อมูลไปอุปกรณ์อื่นไม่สำเร็จ (ตรวจอินเทอร์เน็ต หรือ Rules ของ Firebase)
@@ -342,6 +364,10 @@ export default function App() {
         </div>
       </header>
 
+      <label className="max-w-7xl mx-auto w-full px-3 sm:px-6 pt-2 flex items-center gap-2 text-xs text-slate-300">
+        <input type="checkbox" checked={autoFill} onChange={(e) => setAutoFill(e.target.checked)} />
+        เปิดเพลง YouTube ต่อเนื่องเมื่อคิวว่าง
+      </label>
       <PartyTools
         sung={roomState.history.length}
         waiting={roomState.queue.length}

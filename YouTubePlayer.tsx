@@ -197,6 +197,23 @@ export const YouTubePlayer: React.FC<YouTubePlayerProps> = ({
     };
   }, [song?.id]);
 
+  // Browsers may block autoplay with sound: start muted then, and offer one tap for sound
+  const [needsTap, setNeedsTap] = useState(false);
+  useEffect(() => {
+    setNeedsTap(false);
+    if (isMonitor || !isReady || !isPlaying || !song?.id) return;
+    const timer = setTimeout(() => {
+      const state = playerRef.current?.getPlayerState?.();
+      if (state === 1 || state === 3) return; // playing or buffering
+      try {
+        playerRef.current.mute();
+        playerRef.current.playVideo();
+        setNeedsTap(true);
+      } catch {}
+    }, 2000);
+    return () => clearTimeout(timer);
+  }, [song?.id, isReady, isPlaying]);
+
   // Handle Play/Pause sync with immediate frame alignment
   useEffect(() => {
     if (!playerRef.current || !isReady) return;
@@ -487,6 +504,13 @@ export const YouTubePlayer: React.FC<YouTubePlayerProps> = ({
         } bg-black flex items-center justify-center overflow-hidden`}
       >
         <div id={playerId} className={`w-full h-full ${isMonitor ? 'pointer-events-none' : 'pointer-events-auto'}`} />
+
+        {needsTap && (
+          <button className="absolute bottom-3 left-1/2 -translate-x-1/2 z-30 px-4 py-2 rounded-full bg-rose-600 text-white text-sm font-bold"
+            onClick={() => { playerRef.current?.unMute(); playerRef.current?.setVolume(volume || 80); playerRef.current?.playVideo(); setNeedsTap(false); }}>
+            🔊 แตะเพื่อเปิดเสียง
+          </button>
+        )}
 
         {/* Floating Exit Fullscreen Button */}
         {isFullView && (

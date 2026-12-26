@@ -712,6 +712,8 @@ export function useRoomSync() {
     roomState,
     isConnected,
     relayError,
+    playAuto: (song: Song) =>
+      sendAction('PLAY_NOW', { song, queueId: `auto-${Date.now()}`, requestedBy: { id: 'auto', name: 'เพลงอัตโนมัติ', avatar: '📻' } }),
     setDsp: (keyShift: number, vocalCut: boolean) => sendAction('DSP', { keyShift, vocalCut }),
     addToQueue,
     removeFromQueue,

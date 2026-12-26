@@ -50,9 +50,28 @@ export const SongSearchAndPaste: React.FC<SongSearchAndPasteProps> = ({
     }
   }, [presetQuery]);
 
+  const [suggestions, setSuggestions] = useState<string[]>([]);
+  const [normal, setNormal] = useState(false);
+  const typedRef = useRef(false); // suggest only for typing, not for picked or voice text
+
+  useEffect(() => {
+    const q = query.trim();
+    if (!typedRef.current || q.length < 2 || /^https?:/i.test(q)) { setSuggestions([]); return; }
+    let stale = false;
+    const timer = setTimeout(async () => {
+      try {
+        const data = await (await fetch(`/api/youtube/suggest?q=${encodeURIComponent(q)}`)).json();
+        if (!stale) setSuggestions(data.suggestions || []);
+      } catch {}
+    }, 250);
+    return () => { stale = true; clearTimeout(timer); };
+  }, [query]);
+
   // Search function
   const handleSearch = async (searchQuery: string) => {
     const q = searchQuery.trim();
+    typedRef.current = false;
+    setSuggestions([]);
     if (!q) {
       setResults(POPULAR_KARAOKE_HITS);
       return;
@@ -60,7 +79,7 @@ export const SongSearchAndPaste: React.FC<SongSearchAndPasteProps> = ({
 
     setIsSearching(true);
     try {
-      const res = await fetch(`/api/youtube/search?q=${encodeURIComponent(q)}`);
+      const res = await fetch(`/api/youtube/search?q=${encodeURIComponent(q)}${normal ? '&normal=1' : ''}`);
       const data = await res.json();
       if (data.results && data.results.length > 0) {
         setResults(data.results);
@@ -161,6 +180,10 @@ export const SongSearchAndPaste: React.FC<SongSearchAndPasteProps> = ({
         </p>
       </div>
 
+      <label className="flex items-center gap-2 text-xs text-slate-300">
+        <input type="checkbox" checked={normal} onChange={(e) => setNormal(e.target.checked)} />
+        ค้นหาเพลง YouTube ปกติ (ไม่เติมคำว่าคาราโอเกะ)
+      </label>
       {/* Search Input Form */}
       <form onSubmit={handleSubmit} className="relative flex items-center gap-2">
         <div className="relative flex-1">
@@ -172,6 +195,7 @@ export const SongSearchAndPaste: React.FC<SongSearchAndPasteProps> = ({
             value={query}
             onChange={(e) => {
               const val = e.target.value;
+              typedRef.current = true;
               setQuery(val);
               if (val.includes('youtu.be') || val.includes('youtube.com/watch') || val.includes('youtube.com/shorts')) {
                 handleSearch(val);
@@ -231,6 +255,16 @@ export const SongSearchAndPaste: React.FC<SongSearchAndPasteProps> = ({
           )}
         </button>
       </form>
+      {suggestions.length > 0 && (
+        <ul className="rounded-xl border border-slate-700 bg-slate-950 overflow-hidden">
+          {suggestions.map((s) => (
+            <li key={s}>
+              <button type="button" className="w-full text-left px-4 py-2 text-sm text-slate-200 hover:bg-slate-800"
+                onClick={() => { setQuery(s); handleSearch(s); }}>{s}</button>
+            </li>
+          ))}
+        </ul>
+      )}
 
       {/* Voice Status Alert */}
       {voiceStatus && (
@@ -326,7 +360,7 @@ export const SongSearchAndPaste: React.FC<SongSearchAndPasteProps> = ({
 
                 {/* Play Now */}
                 <button
-                  onClick={() => onPlayNow(song)}
+                  onClick={() => { onPlayNow(song); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
                   className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700 transition-colors"
                   title="ร้องทันที (ข้ามเพลงปัจจุบัน)"
                 >
